@@ -3290,6 +3290,31 @@ echo hi</code></pre>
     }
   }, results);
 
+  await testFunction('A fence followed by a no-break space does not close a code block', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // The converter keeps &nbsp; as U+00A0, which trim() would strip; only
+    // spaces or tabs may follow a closing fence (CommonMark §4.5).
+    const testHtml = '<h1>Start</h1><pre><code>line\n```&nbsp;\n# snippet</code></pre><h1>Next</h1><p>next body</p>';
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(headings, '# Start\n# Next');
+
+      urlCache.clear();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Next',
+      });
+      assert.equal(section, '# Next\n\nnext body');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('readHeadings with no headings returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
