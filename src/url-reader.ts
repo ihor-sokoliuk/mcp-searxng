@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { MIMEType } from "node:util";
 import { assertSafeOutput } from "./credential-output.js";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
@@ -523,25 +524,39 @@ async function readResponseBytesWithLimit(
 }
 
 /**
+ * Return the charset parameter of a Content-Type header, or null when there
+ * is none or the header is not a valid media type. MIMEType parses quoted
+ * parameter values, so a ";" or "charset=" inside one (as in
+ * `note="a;charset=windows-1251"`) is not taken as a parameter.
+ */
+function getDeclaredCharset(contentType: string | null): string | null {
+  if (!contentType) {
+    return null;
+  }
+  try {
+    return new MIMEType(contentType).params.get("charset");
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Decode with the charset declared in Content-Type (e.g. windows-1251 or
  * Shift_JIS pages), falling back to UTF-8 when none is declared or the label
  * is not supported by this Node.js build. A UTF-8 byte order mark takes
  * precedence over the declared charset, as in the WHATWG Encoding standard.
+ * JSON is always UTF-8: it has no charset parameter, and one that is sent
+ * anyway has no effect (RFC 8259 §8.1, §11).
  */
 function createBodyDecoder(contentType: string | null, bytes: Uint8Array): TextDecoder {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return new TextDecoder("utf-8");
   }
+  if (classifyContentType(contentType).kind === "json") {
+    return new TextDecoder("utf-8");
+  }
 
-  const charset = contentType
-    ?.split(";")
-    .slice(1)
-    .map((parameter) => parameter.trim())
-    .find((parameter) => parameter.toLowerCase().startsWith("charset="))
-    ?.slice("charset=".length)
-    .trim()
-    .replace(/^"(.*)"$/, "$1");
-
+  const charset = getDeclaredCharset(contentType);
   if (charset) {
     try {
       return new TextDecoder(charset);

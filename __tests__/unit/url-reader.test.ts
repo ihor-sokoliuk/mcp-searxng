@@ -1623,6 +1623,43 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('JSON is decoded as UTF-8 even when Content-Type declares another charset', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // RFC 8259 §8.1 and §11: JSON is UTF-8 and a charset parameter has no effect.
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'application/json; charset=iso-8859-1' },
+      body: Buffer.from('{"name":"café"}', 'utf-8'),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      const json = result.match(/^```json\n([\s\S]*)\n```$/);
+      assert.ok(json, `Expected a fenced JSON block, got: ${result}`);
+      assert.equal(JSON.parse(json[1]).name, 'café');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('A charset inside a quoted Content-Type parameter is not the charset', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'text/plain; note="a;charset=windows-1251;b"; charset=utf-8' },
+      body: Buffer.from('café', 'utf-8'),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      assert.ok(result.includes('café'), `Expected the declared charset=utf-8 to be used, got: ${result}`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   // ── HTML → Markdown conversion ────────────────────────────────────────────
 
   await testFunction('Successful HTML to Markdown conversion', async () => {
