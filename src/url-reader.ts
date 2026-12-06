@@ -128,7 +128,14 @@ function getHeadingLevels(lines: string[]): number[] {
       const length = fenceMatch[1].length;
       if (fence === null) {
         fence = { marker, length };
-      } else if (marker === fence.marker && length >= fence.length && line.trim() === fenceMatch[1]) {
+      } else if (
+        marker === fence.marker &&
+        length >= fence.length &&
+        // Only spaces or tabs may follow a closing fence (CommonMark §4.5).
+        // trim() would also accept other whitespace such as the no-break
+        // space the converter keeps for &nbsp;, closing the block too early.
+        /^[ \t]*$/.test(line.slice(fenceMatch[0].length))
+      ) {
         fence = null;
       }
       return 0;
