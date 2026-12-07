@@ -155,9 +155,17 @@ function extractSection(markdownContent: string, sectionHeading: string): string
   const normalizedHeading = sectionHeading.toLowerCase();
 
   // Find the section start — string match avoids RegExp constructor with user input
-  const startIndex = lines.findIndex(
+  let startIndex = lines.findIndex(
     (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
   );
+  if (startIndex === -1) {
+    // Preserve existing raw matches before trying punctuation escaped by HTML conversion.
+    startIndex = lines.findIndex((line, i) => {
+      if (levels[i] === 0) return false;
+      const unescapedHeading = line.replace(/\x5c([\x5c`*_~[\]#>+=.-])/g, '$1');
+      return unescapedHeading.toLowerCase().includes(normalizedHeading);
+    });
+  }
 
   if (startIndex === -1) {
     return "";
