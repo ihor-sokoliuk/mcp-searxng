@@ -108,7 +108,7 @@ and `SEARXNG_DEFAULT_SAFESEARCH` also apply to image searches.
     - `url` (string): The URL to fetch and process
     - `startChar` (number, optional): Starting character position for content extraction (default: 0)
     - `maxLength` (number, optional): Maximum number of characters to return
-    - `section` (string, optional): Extract content under a specific heading (searches for heading text)
+    - `section` (string, optional): Extract content under a heading by case-insensitive text match. Use visible punctuation such as `depends_on` even when Markdown escapes it.
     - `paragraphRange` (string, optional): Return specific paragraph ranges (e.g., '1-5', '3', '10-')
     - `readHeadings` (boolean, optional): Return only a list of headings instead of full content
 

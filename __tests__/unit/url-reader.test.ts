@@ -3041,6 +3041,33 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Section extraction - matches escaped and visible heading text', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <h2><a href="#depends%5Fon">depends_on</a></h2><p>Dependency options.</p>
+      <h3>Short syntax</h3><p>Child section.</p>
+      <h2>Sibling</h2><p>Outside the selected section.</p>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const expected = [
+        '## [depends\\_on](#depends%5Fon)',
+        'Dependency options.',
+        '### Short syntax',
+        'Child section.',
+      ].join('\n\n');
+      for (const section of ['depends\\_on', 'depends%5Fon', 'depends_on', 'DEPENDS_ON']) {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section });
+        assert.equal(result.trimEnd(), expected, `Expected section for ${section}`);
+      }
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('Section extraction - section not found returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
