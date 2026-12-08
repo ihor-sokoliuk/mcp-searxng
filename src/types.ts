@@ -1,3 +1,4 @@
+import { assertUrlAllowed } from "./url-security.js";
 import type { Tool } from "@modelcontextprotocol/server";
 
 export interface SearXNGWebResult {
@@ -293,6 +294,7 @@ function isImageUrl(value: unknown): value is string {
   if (!/^https?:\/\//i.test(value) || value.includes("\\")) return false;
   try {
     const url = new URL(value);
+    assertUrlAllowed(url);
     return !url.username && !url.password;
   } catch {
     return false;
@@ -313,7 +315,7 @@ delete reverseFilters.result_detail;
 
 export const REVERSE_IMAGE_TOOL: Tool = {
   name: "reverse_image_search",
-  description: "Find pages matching an existing image URL. SearXNG sends the URL to TinEye by default. Use a public image URL without private or signed query parameters.",
+  description: "Find pages matching an existing image URL. SearXNG sends the URL to TinEye by default. Override engines to select another enabled engine. Use a public image URL without private or signed query parameters.",
   annotations: WEB_SEARCH_TOOL.annotations,
   inputSchema: {
     type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty, ...reverseFilters },
