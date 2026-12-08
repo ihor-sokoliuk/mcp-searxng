@@ -6,7 +6,7 @@ export async function runTests() {
   const results = createTestResults();
   const skip = checkSkipConditions();
   if (skip) {
-    console.log('%s', skip);
+    console.log('[SKIP] Reverse image E2E requires a built CLI and SEARXNG_LIVE_URL.');
     return results;
   }
   const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: INIT_PARAMS };
