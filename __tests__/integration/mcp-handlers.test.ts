@@ -890,6 +890,12 @@ async function runTests() {
       for (const image_url of ['relative.jpg', 'foo', 'https://example.org/with raw spaces', 'https://example.org/a\\b', 'file:///tmp/image', 'https://', 'https://user:pass@example.com/i']) {
         assert.equal((await client.callTool({ name: 'reverse_image_search', arguments: { image_url } })).isError, true);
       }
+      for (const extra of [{ query: 'other' }, { result_detail: 'compact' }]) {
+        const response = await client.callTool({ name: 'reverse_image_search', arguments: {
+          image_url: 'https://example.org/art.jpg', ...extra,
+        } });
+        assert.equal(response.isError, true);
+      }
       assert.equal(requests, 0);
       const image_url = 'https://example.org/art.jpg';
       const response = await client.callTool({ name: 'reverse_image_search', arguments: { image_url, response_format: 'json' } });

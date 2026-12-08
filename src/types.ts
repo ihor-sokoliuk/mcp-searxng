@@ -10,6 +10,7 @@ export interface SearXNGWebResult {
   category?: string;
   publishedDate?: string;
   thumbnail?: string;
+  thumbnail_src?: string;
   img_src?: string;
   resolution?: string;
 }
@@ -300,6 +301,7 @@ function isImageUrl(value: unknown): value is string {
 
 export function parseReverseImageArgs(input: unknown) {
   if (!input || typeof input !== "object" || !("image_url" in input) || !isImageUrl(input.image_url)) return;
+  if ("query" in input || "result_detail" in input) return;
   const args: unknown = { ...input, query: input.image_url };
   return isSearXNGWebSearchArgs(args) ? { ...args, image_url: input.image_url } : undefined;
 }

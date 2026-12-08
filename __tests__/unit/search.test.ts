@@ -197,7 +197,7 @@ async function runTests() {
     let searches = 0;
     const rows = [0.2, 0.9, 0.8].map(score => ({
       title: 'Match', content: '', url: 'https://example.com/source', img_src: image_url,
-      thumbnail: 'https://example.com/thumb.jpg', score,
+      thumbnail_src: 'https://example.com/thumb.jpg', score,
     }));
     fetchMocker.mock(async input => {
       const url = new URL(String(input));

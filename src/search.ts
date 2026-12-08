@@ -1181,7 +1181,7 @@ export async function performWebSearch(
       }
       const category = asTextLineString(r.category).trim();
       const publishedDate = asTextLineString(r.publishedDate).trim();
-      const thumbnail = asTextLineString(r.thumbnail).trim();
+      const thumbnail = asTextLineString(r.thumbnail ?? r.thumbnail_src).trim();
       const imageSource = asTextLineString(r.img_src).trim();
       const resolution = asTextLineString(r.resolution).trim();
       if (category) lines.push(`Category: ${category}`);
