@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { parse } from "node-html-parser";
-import { SearXNGWeb, type ResultDetail, type ReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
+import { SearXNGWeb, type ResultDetail, parseReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
 import { getEnabledEngines, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
 import { applySearchRequestConfig, fetchSearxng } from "./proxy.js";
 import { logMessage } from "./logging.js";
@@ -978,8 +978,11 @@ async function fetchSearchPages(
   };
 }
 
-export async function performReverseImageSearch(mcpServer: McpServer, args: ReverseImageArgs): Promise<string> {
-  const engines = args.engines?.trim() || "tineye";
+export async function performReverseImageSearch(mcpServer: McpServer, input: unknown): Promise<string> {
+  const args = parseReverseImageArgs(input);
+  if (!args) throw new MCPSearXNGError("Supply an absolute HTTP(S) image URL and valid search filters.");
+  const selectedEngines = args.engines?.trim();
+  const engines = selectedEngines ? selectedEngines : "tineye";
   if (engines.toLowerCase() === "tineye") {
     const enabled = await getEnabledEngines(mcpServer);
     if (enabled && !Array.from(enabled).some(name => name.toLowerCase() === "tineye")) {

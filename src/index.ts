@@ -14,7 +14,7 @@ import {
   WEB_SEARCH_TOOL,
   REVERSE_IMAGE_TOOL,
   LITE_REVERSE_IMAGE_TOOL,
-  isReverseImageArgs,
+  parseReverseImageArgs,
   SUGGESTIONS_TOOL,
   INSTANCE_INFO_TOOL,
   READ_URL_TOOL,
@@ -296,12 +296,9 @@ async function executeUrlRead(
 
 const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   reverse_image_search: {
-    validate: isReverseImageArgs,
+    validate: args => Boolean(parseReverseImageArgs(args)),
     invalidArguments: "Supply an absolute HTTP(S) image_url without credentials and valid search filters.",
-    execute: async (server, args) => {
-      if (!isReverseImageArgs(args)) throw new Error("Invalid reverse image arguments");
-      return textToolResult(await performReverseImageSearch(server, args));
-    },
+    execute: async (server, args) => textToolResult(await performReverseImageSearch(server, args)),
   },
   searxng_web_search: {
     validate: isSearXNGWebSearchArgs,
