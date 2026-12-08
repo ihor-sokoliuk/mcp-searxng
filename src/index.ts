@@ -12,6 +12,9 @@ import type { Server as HttpListener } from "node:http";
 // Import modularized functionality
 import {
   WEB_SEARCH_TOOL,
+  REVERSE_IMAGE_TOOL,
+  LITE_REVERSE_IMAGE_TOOL,
+  isReverseImageArgs,
   SUGGESTIONS_TOOL,
   INSTANCE_INFO_TOOL,
   READ_URL_TOOL,
@@ -24,7 +27,7 @@ import {
   isSearXNGInstanceInfoArgs,
 } from "./types.js";
 import { logMessage, markModernServer, runWithModernLog, setLogLevel } from "./logging.js";
-import { performWebSearch } from "./search.js";
+import { performReverseImageSearch, performWebSearch } from "./search.js";
 import { performSearchSuggestions } from "./suggestions.js";
 import { checkStartupCapabilities, fetchInstanceInfo } from "./instance-info.js";
 import { fetchAndConvertToMarkdown } from "./url-reader.js";
@@ -292,6 +295,14 @@ async function executeUrlRead(
 }
 
 const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
+  reverse_image_search: {
+    validate: isReverseImageArgs,
+    invalidArguments: "Supply an absolute HTTP(S) image_url without credentials and valid search filters.",
+    execute: async (server, args) => {
+      if (!isReverseImageArgs(args)) throw new Error("Invalid reverse image arguments");
+      return textToolResult(await performReverseImageSearch(server, args));
+    },
+  },
   searxng_web_search: {
     validate: isSearXNGWebSearchArgs,
     invalidArguments: "Invalid arguments for web search",
@@ -350,6 +361,7 @@ function registerMcpTools(mcpServer: McpServer, modern: boolean, callTool: CallT
   registerTool(useLiteTools ? LITE_SUGGESTIONS_TOOL : SUGGESTIONS_TOOL);
   registerTool(useLiteTools ? LITE_INSTANCE_INFO_TOOL : INSTANCE_INFO_TOOL);
   registerTool(useLiteTools ? LITE_READ_URL_TOOL : READ_URL_TOOL);
+  registerTool(useLiteTools ? LITE_REVERSE_IMAGE_TOOL : REVERSE_IMAGE_TOOL);
   // Keep one wire-level classification boundary for every protocol era. The
   // SDK still validates the request envelope before invoking this handler;
   // these guards preserve legacy-compatible argument forms such as numeric

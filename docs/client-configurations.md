@@ -389,12 +389,13 @@ The static-header recipes above are intentionally separate from OAuth login.
 After saving the client configuration:
 
 1. Restart or reload the MCP server in the client.
-2. Inspect the server inventory for these four tools; clients may prefix, group,
+2. Inspect the server inventory for these five tools; clients may prefix, group,
    defer or hide them from the model:
    - `searxng_web_search`
    - `searxng_search_suggestions`
    - `searxng_instance_info`
    - `web_url_read`
+   - `reverse_image_search`
 3. If capabilities matter, call `searxng_instance_info`. Use `refresh=true`
    when you need a fresh capability check. An unavailable `/config` does not
    necessarily mean search is unavailable.

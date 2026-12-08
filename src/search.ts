@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { parse } from "node-html-parser";
-import { SearXNGWeb, type ResultDetail, type SearXNGWebInfobox } from "./types.js";
-import { getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
+import { SearXNGWeb, type ResultDetail, type ReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
+import { getEnabledEngines, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
 import { applySearchRequestConfig, fetchSearxng } from "./proxy.js";
 import { logMessage } from "./logging.js";
 import { searchCache } from "./search-cache.js";
@@ -976,6 +976,23 @@ async function fetchSearchPages(
       || (result.data.results.length === 0 && normalizeEngineFailures(result.data.unresponsive_engines).length === 0)),
     failedPages,
   };
+}
+
+export async function performReverseImageSearch(mcpServer: McpServer, args: ReverseImageArgs): Promise<string> {
+  const engines = args.engines?.trim() || "tineye";
+  if (engines.toLowerCase() === "tineye") {
+    const enabled = await getEnabledEngines(mcpServer);
+    if (enabled && !Array.from(enabled).some(name => name.toLowerCase() === "tineye")) {
+      throw new MCPSearXNGError("Enable the TinEye engine on a configured SearXNG instance or supply another reverse-image engine.");
+    }
+  }
+  const format = args.response_format ?? getDefaultResponseFormat(mcpServer);
+  const result = await performWebSearch(
+    mcpServer, args.image_url, args.pageno, args.time_range, args.language,
+    args.safesearch === undefined ? undefined : Number(args.safesearch), args.min_score,
+    args.num_results, args.categories, engines, format, "full", args.pages,
+  );
+  return format === "json" ? JSON.stringify({ ...JSON.parse(result), image_url: args.image_url }, null, 2) : result;
 }
 
 export async function performWebSearch(

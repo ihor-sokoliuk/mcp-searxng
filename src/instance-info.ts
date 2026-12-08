@@ -438,6 +438,10 @@ export async function getKnownEngines(mcpServer: McpServer, refresh = false): Pr
   return getAggregatedCapability(mcpServer, refresh, allEngineNames);
 }
 
+export async function getEnabledEngines(mcpServer: McpServer): Promise<Set<string> | null> {
+  return getAggregatedCapability(mcpServer, false, config => engineSets(config).enabled);
+}
+
 export async function getKnownCategories(mcpServer: McpServer, refresh = false): Promise<Set<string> | null> {
   return getAggregatedCapability(mcpServer, refresh, (config) => new Set(namesFromCategories(config)));
 }

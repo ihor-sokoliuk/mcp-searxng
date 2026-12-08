@@ -39,7 +39,7 @@ const VALID_SAFESEARCH_VALUES = [0, 1, 2, "0", "1", "2"] as const;
 const VALID_RESPONSE_FORMATS = ["text", "json"] as const;
 const VALID_RESULT_DETAILS = ["compact", "full"] as const;
 
-export function isSearXNGWebSearchArgs(args: unknown): args is {
+export interface WebSearchArgs {
   query: string;
   pageno?: number;
   pages?: number;
@@ -52,7 +52,9 @@ export function isSearXNGWebSearchArgs(args: unknown): args is {
   engines?: string;
   response_format?: "text" | "json";
   result_detail?: ResultDetail;
-} {
+}
+
+export function isSearXNGWebSearchArgs(args: unknown): args is WebSearchArgs {
   if (
     typeof args !== "object" ||
     args === null ||
@@ -285,6 +287,32 @@ export const WEB_SEARCH_TOOL: Tool = {
     },
     required: ["query"],
   },
+};
+
+export type ReverseImageArgs = Omit<WebSearchArgs, "query" | "result_detail"> & { image_url: string };
+
+export function isReverseImageArgs(args: unknown): args is ReverseImageArgs {
+  if (!args || typeof args !== "object" || !("image_url" in args) || typeof args.image_url !== "string") return false;
+  const url = URL.parse(args.image_url);
+  return !!url && /^https?:\/\//i.test(args.image_url) && ["http:", "https:"].includes(url.protocol)
+    && !url.username && !url.password && isSearXNGWebSearchArgs({ ...args, query: args.image_url });
+}
+
+const imageUrlProperty = { type: "string", description: "Absolute HTTP(S) URL of the image to look up." };
+const { query: _query, result_detail: _detail, ...reverseFilters } = WEB_SEARCH_TOOL.inputSchema.properties!;
+
+export const REVERSE_IMAGE_TOOL: Tool = {
+  name: "reverse_image_search",
+  description: "Find pages matching an existing image URL through SearXNG. Defaults to TinEye.",
+  annotations: WEB_SEARCH_TOOL.annotations,
+  inputSchema: {
+    type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty, ...reverseFilters },
+  },
+};
+
+export const LITE_REVERSE_IMAGE_TOOL: Tool = {
+  ...REVERSE_IMAGE_TOOL,
+  inputSchema: { type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty } },
 };
 
 export const SUGGESTIONS_TOOL: Tool = {

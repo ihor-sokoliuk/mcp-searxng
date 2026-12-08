@@ -27,7 +27,7 @@ Keep retries small, especially against a public SearXNG instance.
 ## Client and process
 
 Use your [client recipe](client-configurations.md) to reload the server and
-inspect its connection status. The server exposes four tools; clients may
+inspect its connection status. The server exposes five tools; clients may
 prefix, group, defer, or hide their names. Check the client's MCP inventory,
 not only the model's current tool list.
 

@@ -295,7 +295,7 @@ async function runProcessContractTests(): Promise<void> {
 
   await testFunction('accepts successful MCP tools and resources from the packed CLI', () => {
     assert.deepEqual(assertMcpSmokeResponses(validMcpSmokeOutput()), {
-      toolCount: 4,
+      toolCount: 5,
       resourceCount: 2,
     });
     assert.throws(
@@ -559,7 +559,7 @@ async function runOrchestrationTests(): Promise<void> {
       { name: 'zod', version: '4.5.4' },
     ]);
     assert.equal(outcome.auditTotal, 0);
-    assert.equal(outcome.toolCount, 4);
+    assert.equal(outcome.toolCount, 5);
     assert.equal(outcome.resourceCount, 2);
     assert.equal(readFileSync(artifactOutput, 'utf8'), 'fixture');
     assert.deepEqual(

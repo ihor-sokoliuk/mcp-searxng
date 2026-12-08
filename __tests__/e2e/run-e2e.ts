@@ -13,6 +13,7 @@
 
 import { LIVE_URL } from './helpers/spawn-server.js';
 import { runTests as runSearchTests } from './search.e2e.js';
+import { runTests as runReverseImageTests } from './reverse-image.e2e.js';
 import { runTests as runSuggestionsTests } from './suggestions.e2e.js';
 import { runTests as runInstanceInfoTests } from './instance-info.e2e.js';
 import { runTests as runUrlReaderTests } from './url-reader.e2e.js';
@@ -35,6 +36,7 @@ async function main() {
 
   for (const { name, run } of [
     { name: 'Web Search (live)', run: runSearchTests },
+    { name: 'Reverse Image Search (live)', run: runReverseImageTests },
     { name: 'Search Suggestions (live)', run: runSuggestionsTests },
     { name: 'Instance Info (live)', run: runInstanceInfoTests },
     { name: 'URL Reader (live)', run: runUrlReaderTests },
