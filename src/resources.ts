@@ -90,7 +90,8 @@ export function createConfigResource(mcpServer?: McpServer) {
         "searxng_web_search",
         "searxng_search_suggestions",
         "searxng_instance_info",
-        "web_url_read"
+        "web_url_read",
+        "reverse_image_search"
       ],
       logging: true,
       resources: true,
@@ -110,6 +111,9 @@ export function createHelpResource() {
 This is a Model Context Protocol (MCP) server that provides web search, autocomplete suggestions, instance capability discovery, and URL content reading through SearXNG.
 
 ## Available Tools
+
+### reverse_image_search
+Supply an existing image URL in image_url to find pages containing that image. The default engine is TinEye.
 
 ### 1. searxng_web_search
 Performs web searches using the configured SearXNG instance or replica list, with failover/fanout when multiple instances are configured.

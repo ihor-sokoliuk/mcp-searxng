@@ -248,6 +248,7 @@ export function validMcpSmokeOutput(): string {
           { name: 'web_url_read' },
           { name: 'searxng_search_suggestions' },
           { name: 'searxng_instance_info' },
+          { name: 'reverse_image_search' },
         ],
       },
     }),

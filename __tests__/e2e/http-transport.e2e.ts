@@ -14,6 +14,7 @@ const CORE_TOOL_NAMES = [
   'searxng_search_suggestions',
   'searxng_instance_info',
   'web_url_read',
+  'reverse_image_search',
 ];
 
 async function reserveTestPort(): Promise<number> {

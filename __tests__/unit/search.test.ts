@@ -9,7 +9,7 @@
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { performWebSearch, formatCachedSearchResult, getSearchTimeoutMs } from '../../src/search.js';
+import { performReverseImageSearch, performWebSearch, formatCachedSearchResult, getSearchTimeoutMs } from '../../src/search.js';
 import { searchCache } from '../../src/search-cache.js';
 import { clearInstanceInfoCacheForTests } from '../../src/instance-info.js';
 import {
@@ -130,6 +130,62 @@ function utf8(value: string): Uint8Array {
 }
 
 async function runTests() {
+  await testFunction('reverse image lookup shares search controls and reports engine availability', async () => {
+    const image_url = 'https://example.com/art.png';
+    const server = createMockServer() as any;
+    envManager.set('SEARXNG_URL', 'https://test-searx.example.com');
+    envManager.set('SEARXNG_DEFAULT_LANGUAGE', 'fr');
+    envManager.set('SEARXNG_DEFAULT_SAFESEARCH', '2');
+    envManager.set('SEARXNG_MAX_RESULTS', '1');
+    let configStatus = 200;
+    let disabled = false;
+    let searches = 0;
+    const rows = [0.2, 0.9, 0.8].map(score => ({
+      title: 'Match', content: '', url: 'https://example.com/source', img_src: image_url,
+      thumbnail: 'https://example.com/thumb.jpg', score,
+    }));
+    fetchMocker.mock(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/config')) {
+        return createMockFetch({ status: configStatus, ok: configStatus === 200,
+          json: { engines: [{ name: 'TinEye', disabled }], categories: ['General'] },
+        })(input);
+      }
+      searches++;
+      assert.equal(url.searchParams.get('q'), image_url);
+      assert.equal(url.searchParams.get('language'), 'fr');
+      assert.equal(url.searchParams.get('safesearch'), '2');
+      if (configStatus === 200) {
+        assert.equal(url.searchParams.get('engines'), 'TinEye');
+        assert.equal(url.searchParams.get('categories'), 'General');
+      }
+      return createMockFetch({ json: { results: rows } })(input);
+    });
+    try {
+      clearInstanceInfoCacheForTests();
+      const args = { image_url, categories: 'gEnErAl', min_score: 0.5, num_results: 2 };
+      const data = JSON.parse(await performReverseImageSearch(server, { ...args, response_format: 'json' }));
+      assert.equal(data.image_url, image_url);
+      assert.deepEqual(data.results.map((row: { score: number }) => row.score), [0.9]);
+      const text = await performReverseImageSearch(server, { ...args, engines: 'tInEyE' });
+      assert.match(text, /Image Source: https:\/\/example.com\/art.png/);
+      assert.match(text, /Thumbnail: https:\/\/example.com\/thumb.jpg/);
+      assert.match(text, /URL: https:\/\/example.com\/source/);
+      clearInstanceInfoCacheForTests();
+      disabled = true;
+      await assert.rejects(performReverseImageSearch(server, args), /Enable the TinEye engine/);
+      assert.equal(searches, 2);
+      clearInstanceInfoCacheForTests();
+      configStatus = 503;
+      const degraded = JSON.parse(await performReverseImageSearch(server, { ...args, response_format: 'json' }));
+      assert.match(degraded.warnings.join(' '), /config is unavailable/);
+    } finally {
+      clearInstanceInfoCacheForTests();
+      fetchMocker.restore();
+      envManager.restore();
+    }
+  }, results);
+
   await testFunction('page fanout is parallel, ordered and deduplicated before the result limit', async () => {
     envManager.set('SEARXNG_URL', 'https://search.example.com');
     envManager.set('SEARXNG_MAX_RESULTS', '3');

@@ -10,6 +10,7 @@ const REQUIRED_MCP_ZOD_DECLARATIONS = new Set([
 const EXPECTED_TOOLS = Object.freeze([
   'searxng_web_search',
   'web_url_read',
+  'reverse_image_search',
   'searxng_search_suggestions',
   'searxng_instance_info',
 ]);
