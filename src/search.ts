@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { parse } from "node-html-parser";
 import { SearXNGWeb, type ResultDetail, parseReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
-import { getEnabledEngines, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
+import { getInstancesWithEngine, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
 import { applySearchRequestConfig, fetchSearxng } from "./proxy.js";
 import { logMessage } from "./logging.js";
 import { searchCache } from "./search-cache.js";
@@ -978,22 +978,26 @@ async function fetchSearchPages(
   };
 }
 
+async function reverseImageScope(mcpServer: McpServer, engines?: string) {
+  const names = splitCommaSeparated(engines ?? "");
+  if (!names.length) names.push("tineye");
+  const selected = new Set(names.map(name => name.toLowerCase()));
+  const targets = selected.has("tineye") ? await getInstancesWithEngine(mcpServer, "tineye") : undefined;
+  if (targets?.length === 0) {
+    throw new MCPSearXNGError("Enable TinEye on a configured SearXNG instance or select another reverse-image engine using the engines parameter.");
+  }
+  return { engines: names.join(","), instances: selected.size === 1 ? targets : undefined };
+}
+
 export async function performReverseImageSearch(mcpServer: McpServer, input: unknown): Promise<string> {
   const args = parseReverseImageArgs(input);
   if (!args) throw new MCPSearXNGError("Supply an absolute HTTP(S) image URL and valid search filters.");
-  const selectedEngines = args.engines?.trim();
-  const engines = selectedEngines ? selectedEngines : "tineye";
-  if (engines.toLowerCase() === "tineye") {
-    const enabled = await getEnabledEngines(mcpServer);
-    if (enabled && !Array.from(enabled).some(name => name.toLowerCase() === "tineye")) {
-      throw new MCPSearXNGError("Enable the TinEye engine on a configured SearXNG instance or supply another reverse-image engine.");
-    }
-  }
+  const scope = await reverseImageScope(mcpServer, args.engines);
   const format = args.response_format ?? getDefaultResponseFormat(mcpServer);
   const result = await performWebSearch(
     mcpServer, args.image_url, args.pageno, args.time_range, args.language,
     args.safesearch === undefined ? undefined : Number(args.safesearch), args.min_score,
-    args.num_results, args.categories, engines, format, "full", args.pages,
+    args.num_results, args.categories, scope.engines, format, "full", args.pages, scope.instances,
   );
   return format === "json" ? JSON.stringify({ ...JSON.parse(result), image_url: args.image_url }, null, 2) : result;
 }
@@ -1012,6 +1016,7 @@ export async function performWebSearch(
   response_format?: ResponseFormat,
   result_detail: ResultDetail = "full",
   pages: number = 1,
+  instances = getSearxngInstances(),
 ) {
   // The tool schema rejects out-of-range input; retain a defensive internal cap.
   const pageCount = Number.isInteger(pages) && pages > 0 ? Math.min(pages, 5) : 1;
@@ -1051,7 +1056,6 @@ export async function performWebSearch(
 
   const SEARCH_TIMEOUT_MS = getSearchTimeoutMs(mcpServer);
   const responseMaxBytes = resolveSearxngResponseMaxBytes(mcpServer);
-  const instances = getSearxngInstances();
   const fanoutEnabled = isSearxngFanoutEnabled();
   const includeProvenance = instances.length > 1;
   const request: SearchRequest = {

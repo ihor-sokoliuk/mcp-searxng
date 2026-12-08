@@ -290,8 +290,12 @@ export const WEB_SEARCH_TOOL: Tool = {
 function isImageUrl(value: unknown): value is string {
   if (typeof value !== "string" || /\s/u.test(value)) return false;
   if (!/^https?:\/\//i.test(value) || value.includes("\\")) return false;
-  const url = URL.parse(value);
-  return url !== null && !url.username && !url.password;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 export function parseReverseImageArgs(input: unknown) {
@@ -307,7 +311,7 @@ delete reverseFilters.result_detail;
 
 export const REVERSE_IMAGE_TOOL: Tool = {
   name: "reverse_image_search",
-  description: "Find pages matching an existing image URL through SearXNG. Defaults to TinEye.",
+  description: "Find pages matching an existing image URL. SearXNG sends the URL to TinEye by default. Use a public image URL without private or signed query parameters.",
   annotations: WEB_SEARCH_TOOL.annotations,
   inputSchema: {
     type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty, ...reverseFilters },

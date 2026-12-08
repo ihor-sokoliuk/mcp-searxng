@@ -130,6 +130,30 @@ function utf8(value: string): Uint8Array {
 }
 
 async function runTests() {
+  await testFunction('TinEye lookup skips disabled replicas and reports engine failures', async () => {
+    envManager.set('SEARXNG_URL', 'https://disabled.example.com;https://enabled.example.com');
+    const searched: string[] = [];
+    fetchMocker.mock(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/config')) return createMockFetch({ json: {
+        engines: [{ name: 'TinEye', enabled: url.hostname === 'enabled.example.com' }],
+      } })(input);
+      searched.push(url.hostname);
+      return createMockFetch({ json: { results: [], unresponsive_engines: [['TinEye', 'timeout']] } })(input);
+    });
+    try {
+      clearInstanceInfoCacheForTests();
+      await assert.rejects(performReverseImageSearch(createMockServer() as any, {
+        image_url: 'https://example.com/sample.jpg', engines: ' TinEye, ',
+      }), /timeout/);
+      assert.deepEqual(searched, ['enabled.example.com']);
+    } finally {
+      clearInstanceInfoCacheForTests();
+      fetchMocker.restore();
+      envManager.restore();
+    }
+  }, results);
+
   await testFunction('reverse image lookup shares search controls and reports engine availability', async () => {
     const image_url = 'https://example.com/art.png';
     const server = createMockServer() as any;
@@ -173,7 +197,8 @@ async function runTests() {
       assert.match(text, /URL: https:\/\/example.com\/source/);
       clearInstanceInfoCacheForTests();
       disabled = true;
-      await assert.rejects(performReverseImageSearch(server, args), /Enable the TinEye engine/);
+      await assert.rejects(performReverseImageSearch(server, args), /Enable TinEye/);
+      await assert.rejects(performReverseImageSearch(server, { ...args, engines: "TinEye, other," }), /Enable TinEye/);
       assert.equal(searches, 2);
       clearInstanceInfoCacheForTests();
       configStatus = 503;
