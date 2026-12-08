@@ -574,7 +574,7 @@ function getDefaultLanguage(): string {
   return process.env.SEARXNG_DEFAULT_LANGUAGE ?? "all";
 }
 
-function getDefaultResponseFormat(mcpServer: McpServer): ResponseFormat {
+export function getDefaultResponseFormat(mcpServer: McpServer): ResponseFormat {
   const rawValue = process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT;
   if (rawValue === undefined || rawValue.trim() === "") {
     return "text";

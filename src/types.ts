@@ -198,7 +198,41 @@ export function isSearXNGInstanceInfoArgs(args: unknown): args is {
   return true;
 }
 
+const stringList = { type: "array", items: { type: "string" } };
+const suggestionsOutput: Tool["outputSchema"] = {
+  type: "object", required: ["query", "suggestions"],
+  properties: { query: { type: "string" }, suggestions: stringList },
+};
+
+const instanceInfoOutput: Tool["outputSchema"] = {
+  type: "object", required: ["available"],
+  properties: {
+    available: { type: "boolean" },
+    message: { type: "string" },
+    instancesReachable: stringList,
+    instancesUnreachable: { type: "array", items: { type: "object" } },
+    categories: { type: "object", properties: { available: stringList, common: stringList } },
+    engines: { type: "object" }, defaults: { type: "object" },
+  },
+  oneOf: [
+    { properties: { available: { const: true } }, required: ["instancesReachable", "categories", "defaults"] },
+    { properties: { available: { const: false } }, required: ["message"] },
+  ],
+};
+
+const searchOutput: Tool["outputSchema"] = {
+  type: "object",
+  oneOf: [
+    { type: "object", properties: { format: { const: "text" }, text: { type: "string" } },
+      required: ["format", "text"], additionalProperties: false },
+    { type: "object", properties: { format: { const: "json" }, data: {
+      type: "object", properties: { results: { type: "array" } }, required: ["results"],
+    } }, required: ["format", "data"], additionalProperties: false },
+  ],
+};
+
 export const WEB_SEARCH_TOOL: Tool = {
+  outputSchema: searchOutput,
   name: "searxng_web_search",
   description:
     "Searches the web using SearXNG and returns a list of results, each with a title, URL, and content snippet. " +
@@ -328,6 +362,7 @@ export const LITE_REVERSE_IMAGE_TOOL: Tool = {
 };
 
 export const SUGGESTIONS_TOOL: Tool = {
+  outputSchema: suggestionsOutput,
   name: "searxng_search_suggestions",
   description:
     "Returns autocomplete suggestions from the configured SearXNG instance. " +
@@ -354,6 +389,7 @@ export const SUGGESTIONS_TOOL: Tool = {
 };
 
 export const INSTANCE_INFO_TOOL: Tool = {
+  outputSchema: instanceInfoOutput,
   name: "searxng_instance_info",
   description:
     "Discovers capabilities from all reachable configured SearXNG instances via /config, including categories.common/available, engines.common/available, defaults, locales, and plugins.",
@@ -389,6 +425,7 @@ export const INSTANCE_INFO_TOOL: Tool = {
 };
 
 export const LITE_WEB_SEARCH_TOOL: Tool = {
+  outputSchema: searchOutput,
   name: "searxng_web_search",
   description: "Web search. Returns titles, URLs, snippets. Image search: categories=images with result_detail=full returns available image/thumbnail URLs and resolution.",
   inputSchema: {
@@ -399,6 +436,7 @@ export const LITE_WEB_SEARCH_TOOL: Tool = {
 };
 
 export const LITE_SUGGESTIONS_TOOL: Tool = {
+  outputSchema: suggestionsOutput,
   name: "searxng_search_suggestions",
   description: "Autocomplete search query suggestions.",
   inputSchema: {
@@ -409,6 +447,7 @@ export const LITE_SUGGESTIONS_TOOL: Tool = {
 };
 
 export const LITE_INSTANCE_INFO_TOOL: Tool = {
+  outputSchema: instanceInfoOutput,
   name: "searxng_instance_info",
   description: "Discover SearXNG instance capabilities.",
   inputSchema: {
