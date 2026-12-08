@@ -899,7 +899,7 @@ async function runTests() {
       clearInstanceInfoCacheForTests();
       const unavailable = await client.callTool({ name: 'reverse_image_search', arguments: { image_url } });
       assert.equal(unavailable.isError, true);
-      assert.match((unavailable.content[0] as {text: string}).text, /Enable the TinEye engine/);
+      assert.match((unavailable.content[0] as {text: string}).text, /Enable TinEye/);
     } finally {
       clearInstanceInfoCacheForTests();
       fetchMocker.restore();

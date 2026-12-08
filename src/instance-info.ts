@@ -438,8 +438,12 @@ export async function getKnownEngines(mcpServer: McpServer, refresh = false): Pr
   return getAggregatedCapability(mcpServer, refresh, allEngineNames);
 }
 
-export async function getEnabledEngines(mcpServer: McpServer): Promise<Set<string> | null> {
-  return getAggregatedCapability(mcpServer, false, config => engineSets(config).enabled);
+export async function getInstancesWithEngine(mcpServer: McpServer, engine: string): Promise<string[] | undefined> {
+  const result = await fetchConfigs(mcpServer);
+  if (!result.available) return undefined;
+  return result.configs
+    .filter(({ config }) => Array.from(engineSets(config).enabled).some(name => name.toLowerCase() === engine))
+    .map(({ sourceUrl }) => sourceUrl);
 }
 
 export async function getKnownCategories(mcpServer: McpServer, refresh = false): Promise<Set<string> | null> {

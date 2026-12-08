@@ -112,9 +112,6 @@ This is a Model Context Protocol (MCP) server that provides web search, autocomp
 
 ## Available Tools
 
-### reverse_image_search
-Supply an existing image URL in image_url to find pages containing that image. The default engine is TinEye.
-
 ### 1. searxng_web_search
 Performs web searches using the configured SearXNG instance or replica list, with failover/fanout when multiple instances are configured.
 
@@ -161,6 +158,9 @@ Reads and converts web page content to Markdown format.
 - \`section\` (optional): Extract content under a heading
 - \`paragraphRange\` (optional): Return a paragraph range such as "1-5" or "10-"
 - \`readHeadings\` (optional): Return only headings
+
+### 5. reverse_image_search
+Supply a public image URL in image_url to find matching pages. SearXNG forwards the URL to TinEye by default. Omit private or signed URLs.
 
 ## Configuration
 
