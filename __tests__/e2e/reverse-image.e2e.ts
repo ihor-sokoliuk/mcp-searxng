@@ -6,7 +6,7 @@ export async function runTests() {
   const results = createTestResults();
   const skip = checkSkipConditions();
   if (skip) {
-    console.log(skip);
+    console.log('%s', skip);
     return results;
   }
   const initialize = { jsonrpc: '2.0', id: 1, method: 'initialize', params: INIT_PARAMS };

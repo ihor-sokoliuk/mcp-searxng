@@ -887,7 +887,7 @@ async function runTests() {
       return createMockFetch({ json: { results: [], number_of_results: 0 } })(input);
     });
     try {
-      for (const image_url of ['relative.jpg', 'foo', 'file:///tmp/image', 'https://', 'https://user:pass@example.com/i']) {
+      for (const image_url of ['relative.jpg', 'foo', 'https://example.org/with raw spaces', 'https://example.org/a\\b', 'file:///tmp/image', 'https://', 'https://user:pass@example.com/i']) {
         assert.equal((await client.callTool({ name: 'reverse_image_search', arguments: { image_url } })).isError, true);
       }
       assert.equal(requests, 0);

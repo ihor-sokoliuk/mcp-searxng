@@ -39,7 +39,7 @@ const VALID_SAFESEARCH_VALUES = [0, 1, 2, "0", "1", "2"] as const;
 const VALID_RESPONSE_FORMATS = ["text", "json"] as const;
 const VALID_RESULT_DETAILS = ["compact", "full"] as const;
 
-export interface WebSearchArgs {
+export function isSearXNGWebSearchArgs(args: unknown): args is {
   query: string;
   pageno?: number;
   pages?: number;
@@ -52,9 +52,7 @@ export interface WebSearchArgs {
   engines?: string;
   response_format?: "text" | "json";
   result_detail?: ResultDetail;
-}
-
-export function isSearXNGWebSearchArgs(args: unknown): args is WebSearchArgs {
+} {
   if (
     typeof args !== "object" ||
     args === null ||
@@ -289,17 +287,23 @@ export const WEB_SEARCH_TOOL: Tool = {
   },
 };
 
-export type ReverseImageArgs = Omit<WebSearchArgs, "query" | "result_detail"> & { image_url: string };
+function isImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || /\s/u.test(value)) return false;
+  if (!/^https?:\/\//i.test(value) || value.includes("\\")) return false;
+  const url = URL.parse(value);
+  return url !== null && !url.username && !url.password;
+}
 
-export function isReverseImageArgs(args: unknown): args is ReverseImageArgs {
-  if (!args || typeof args !== "object" || !("image_url" in args) || typeof args.image_url !== "string") return false;
-  const url = URL.parse(args.image_url);
-  return !!url && /^https?:\/\//i.test(args.image_url) && ["http:", "https:"].includes(url.protocol)
-    && !url.username && !url.password && isSearXNGWebSearchArgs({ ...args, query: args.image_url });
+export function parseReverseImageArgs(input: unknown) {
+  if (!input || typeof input !== "object" || !("image_url" in input) || !isImageUrl(input.image_url)) return;
+  const args: unknown = { ...input, query: input.image_url };
+  return isSearXNGWebSearchArgs(args) ? { ...args, image_url: input.image_url } : undefined;
 }
 
 const imageUrlProperty = { type: "string", description: "Absolute HTTP(S) URL of the image to look up." };
-const { query: _query, result_detail: _detail, ...reverseFilters } = WEB_SEARCH_TOOL.inputSchema.properties!;
+const reverseFilters = { ...WEB_SEARCH_TOOL.inputSchema.properties };
+delete reverseFilters.query;
+delete reverseFilters.result_detail;
 
 export const REVERSE_IMAGE_TOOL: Tool = {
   name: "reverse_image_search",
