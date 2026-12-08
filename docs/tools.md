@@ -78,7 +78,7 @@ and `SEARXNG_DEFAULT_SAFESEARCH` also apply to image searches.
 
 ## reverse_image_search
 
-Supply a public HTTP(S) image URL as `image_url`. SearXNG sends the URL to the selected engines, including any query parameters. Choose an image you can share publicly. The tool defaults to TinEye and checks enabled engines through SearXNG configuration discovery. To use a different reverse-image engine, pass its configured name in `engines`. Ordinary text-search engines can return pages about the URL instead of image matches.
+Supply a public HTTP(S) image URL as `image_url`. SearXNG sends the URL to the selected engines, including any query parameters. Choose an image you can share publicly. The tool defaults to TinEye and checks enabled engines through SearXNG configuration discovery. To use a different reverse-image engine, pass its configured name in `engines`. With multiple engines, replicas advertising any requested engine are eligible. Replicas with unavailable configuration are tried in configured order. Ordinary text-search engines can return pages about the URL instead of image matches.
 
 The full schema accepts the web-search filters, result limits, pagination, and `response_format`. JSON includes `image_url`, `results`, and any validation warnings. Formatted text includes available source-page, image, and thumbnail URLs. Lite advertises only `image_url`; explicitly supplied search filters are honored. For images matching a text description, use `searxng_web_search` with `categories: "images"`.
 

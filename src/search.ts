@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { parse } from "node-html-parser";
 import { SearXNGWeb, type ResultDetail, parseReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
-import { getInstancesWithEngine, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
+import { getInstancesForEngines, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
 import { applySearchRequestConfig, fetchSearxng } from "./proxy.js";
 import { logMessage } from "./logging.js";
 import { searchCache } from "./search-cache.js";
@@ -981,12 +981,11 @@ async function fetchSearchPages(
 async function reverseImageScope(mcpServer: McpServer, engines?: string) {
   const names = splitCommaSeparated(engines ?? "");
   if (!names.length) names.push("tineye");
-  const selected = new Set(names.map(name => name.toLowerCase()));
-  const targets = selected.has("tineye") ? await getInstancesWithEngine(mcpServer, "tineye") : undefined;
+  const targets = await getInstancesForEngines(mcpServer, names);
   if (targets?.length === 0) {
-    throw new MCPSearXNGError("Enable TinEye on a configured SearXNG instance or select another reverse-image engine using the engines parameter.");
+    throw new MCPSearXNGError("None of the requested engines is enabled. Enable TinEye on a configured SearXNG instance or select an enabled reverse-image engine using the engines parameter.");
   }
-  return { engines: names.join(","), instances: selected.size === 1 ? targets : undefined };
+  return { engines: names.join(","), instances: targets };
 }
 
 export async function performReverseImageSearch(mcpServer: McpServer, input: unknown): Promise<string> {

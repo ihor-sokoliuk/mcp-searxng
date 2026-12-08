@@ -130,6 +130,37 @@ function utf8(value: string): Uint8Array {
 }
 
 async function runTests() {
+  await testFunction('mixed reverse engines use an enabled alternative or a replica without configuration', async () => {
+    const primary = 'https://primary.example.com';
+    const alternate = 'https://alternate.example.com';
+    envManager.set('SEARXNG_URL', primary + ';' + alternate);
+    const searched: string[] = [];
+    let configAvailable = true;
+    fetchMocker.mock(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/config')) {
+        if (url.origin === alternate && !configAvailable) return createMockFetch({ status: 503, ok: false })(input);
+        return createMockFetch({ json: { engines: [{ name: 'Other', enabled: url.origin === alternate }] } })(input);
+      }
+      searched.push(url.origin);
+      return createMockFetch({ json: { results: [] } })(input);
+    });
+    try {
+      for (const available of [true, false]) {
+        configAvailable = available;
+        clearInstanceInfoCacheForTests();
+        await performReverseImageSearch(createMockServer() as any, {
+          image_url: 'https://example.com/photo.jpg', engines: 'TinEye,oThEr',
+        });
+      }
+      assert.deepEqual(searched, [alternate, alternate]);
+    } finally {
+      clearInstanceInfoCacheForTests();
+      fetchMocker.restore();
+      envManager.restore();
+    }
+  }, results);
+
   await testFunction('TinEye lookup skips disabled replicas and reports engine failures', async () => {
     envManager.set('SEARXNG_URL', 'https://disabled.example.com;https://enabled.example.com');
     const searched: string[] = [];

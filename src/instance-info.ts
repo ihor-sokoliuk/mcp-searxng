@@ -438,12 +438,15 @@ export async function getKnownEngines(mcpServer: McpServer, refresh = false): Pr
   return getAggregatedCapability(mcpServer, refresh, allEngineNames);
 }
 
-export async function getInstancesWithEngine(mcpServer: McpServer, engine: string): Promise<string[] | undefined> {
+export async function getInstancesForEngines(mcpServer: McpServer, engines: string[]): Promise<string[] | undefined> {
   const result = await fetchConfigs(mcpServer);
   if (!result.available) return undefined;
-  return result.configs
-    .filter(({ config }) => Array.from(engineSets(config).enabled).some(name => name.toLowerCase() === engine))
-    .map(({ sourceUrl }) => sourceUrl);
+  const requested = new Set(engines.map(name => name.toLowerCase()));
+  const eligible = new Set(result.failures.map(failure => failure.sourceUrl));
+  for (const { config, sourceUrl } of result.configs) {
+    if (Array.from(engineSets(config).enabled).some(name => requested.has(name.toLowerCase()))) eligible.add(sourceUrl);
+  }
+  return getSearxngInstances().filter(instance => eligible.has(instance));
 }
 
 export async function getKnownCategories(mcpServer: McpServer, refresh = false): Promise<Set<string> | null> {
