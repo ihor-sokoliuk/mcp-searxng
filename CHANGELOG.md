@@ -5,6 +5,24 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.13.0] - 2026-12-08
+
+### Added
+
+- Find pages that match an existing public image with the new `reverse_image_search` tool in full and Lite mode. Supply an image URL that you can share with the selected engine. TinEye is the default and must be enabled on a configured SearXNG instance. [#391](https://github.com/ihor-sokoliuk/mcp-searxng/pull/391)
+- Web search, suggestions and instance information now advertise MCP output schemas and return structured results alongside their existing text. Web search identifies the response format, including on cache hits. Both full and Lite mode support these results. [#392](https://github.com/ihor-sokoliuk/mcp-searxng/pull/392)
+
+### URL reading
+
+- URL reads honor the charset declared in the HTTP Content-Type header and decode JSON as UTF-8. Quoted header parameters are handled correctly. Thanks to @Lng999. [#376](https://github.com/ihor-sokoliuk/mcp-searxng/pull/376)
+- Headings and sections skip comments inside fenced code blocks, including cases with a fence-like line inside the block. Thanks to @Lng999. [#375](https://github.com/ihor-sokoliuk/mcp-searxng/pull/375)
+- Section lookup matches escaped Markdown headings. [#388](https://github.com/ihor-sokoliuk/mcp-searxng/pull/388)
+
+### Development
+
+- Refresh the project's security lint rules and remove 61 obsolete inline disables. Thanks to @ofri-peretz. [#377](https://github.com/ihor-sokoliuk/mcp-searxng/pull/377)
+- Refresh the Node 26 LTS Alpine image to Node 26.14.0, update GitHub Actions pins, and upgrade jose to 6.3.0, node-html-parser to 9.0.16 and undici to 7.30.5. Updating cross-spawn to 7.1.2 clears a critical Windows development dependency advisory. The npm package continues to support Node.js 22 and later. [#389](https://github.com/ihor-sokoliuk/mcp-searxng/pull/389)
+
 ## [2.12.0] - 2026-11-24
 
 ### Added
