@@ -27,7 +27,7 @@ import {
   isSearXNGInstanceInfoArgs,
 } from "./types.js";
 import { logMessage, markModernServer, runWithModernLog, setLogLevel } from "./logging.js";
-import { performReverseImageSearch, performWebSearch } from "./search.js";
+import { getDefaultResponseFormat, performReverseImageSearch, performWebSearch } from "./search.js";
 import { performSearchSuggestions } from "./suggestions.js";
 import { checkStartupCapabilities, fetchInstanceInfo } from "./instance-info.js";
 import { fetchAndConvertToMarkdown } from "./url-reader.js";
@@ -209,6 +209,7 @@ function getDefaultUrlReadMaxChars(mcpServer: McpServer): number | undefined {
 type ToolCallResult = {
   content: Array<{ type: "text"; text: string }>;
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 };
 
 function textToolResult(text: string): ToolCallResult {
@@ -238,7 +239,8 @@ function invalidToolArguments(name: string, args: unknown): string | undefined {
 
 async function executeWebSearch(mcpServer: McpServer, args: unknown): Promise<ToolCallResult> {
   if (!isSearXNGWebSearchArgs(args)) throw new Error("Invalid arguments for web search");
-  return textToolResult(await performWebSearch(
+  const format = args.response_format ?? getDefaultResponseFormat(mcpServer);
+  const text = await performWebSearch(
     mcpServer,
     args.query,
     args.pageno,
@@ -249,27 +251,32 @@ async function executeWebSearch(mcpServer: McpServer, args: unknown): Promise<To
     args.num_results,
     args.categories,
     args.engines,
-    args.response_format,
+    format,
     args.result_detail,
     args.pages,
-  ));
+  );
+  const result = textToolResult(text);
+  result.structuredContent = format === "json" ? { format, data: JSON.parse(text) } : { format, text };
+  return result;
 }
 
 async function executeSuggestions(mcpServer: McpServer, args: unknown): Promise<ToolCallResult> {
   if (!isSearXNGSearchSuggestionsArgs(args)) throw new Error("Invalid arguments for search suggestions");
   const suggestions = await performSearchSuggestions(mcpServer, args.query, args.language);
-  return textToolResult(JSON.stringify({ query: args.query, suggestions }, null, 2));
+  const structuredContent = { query: args.query, suggestions };
+  return { ...textToolResult(JSON.stringify(structuredContent, null, 2)), structuredContent };
 }
 
 async function executeInstanceInfo(mcpServer: McpServer, args: unknown): Promise<ToolCallResult> {
   if (!isSearXNGInstanceInfoArgs(args)) throw new Error("Invalid arguments for instance info");
-  return textToolResult(await fetchInstanceInfo(
+  const text = await fetchInstanceInfo(
     mcpServer,
     args.includeEngines,
     args.includeDisabled,
     args.category,
     args.refresh,
-  ));
+  );
+  return { ...textToolResult(text), structuredContent: JSON.parse(text) };
 }
 
 async function executeUrlRead(
@@ -337,12 +344,16 @@ type CallTool = (name: string, args: unknown, signal?: AbortSignal) => Promise<T
 
 function registerMcpTools(mcpServer: McpServer, modern: boolean, callTool: CallTool): void {
   const useLiteTools = process.env.SEARXNG_LITE_TOOLS === "true";
+  const outputSchemas = new Map<string, ReturnType<typeof fromJsonSchema>>();
   const registerTool = (tool: typeof WEB_SEARCH_TOOL) => {
+    const outputSchema = tool.outputSchema && fromJsonSchema(tool.outputSchema);
+    if (outputSchema) outputSchemas.set(tool.name, outputSchema);
     mcpServer.registerTool(
       tool.name,
       {
         description: tool.description,
         annotations: tool.annotations,
+        ...(outputSchema ? { outputSchema } : {}),
         inputSchema: fromJsonSchema(tool.inputSchema as Record<string, unknown>),
       },
       async (args, context) => {
@@ -367,7 +378,13 @@ function registerMcpTools(mcpServer: McpServer, modern: boolean, callTool: CallT
     const callback = async () => {
       const invalidArguments = invalidToolArguments(request.params.name, request.params.arguments);
       if (invalidArguments) return errorToolResult(invalidArguments);
-      return callTool(request.params.name, request.params.arguments, context.mcpReq.signal);
+      const result = await callTool(request.params.name, request.params.arguments, context.mcpReq.signal);
+      const schema = outputSchemas.get(request.params.name);
+      if (schema && !result.isError) {
+        const validation = await schema["~standard"].validate(result.structuredContent);
+        if (validation.issues) throw new ProtocolError(ProtocolErrorCode.InternalError, "Invalid tool output");
+      }
+      return result;
     };
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- required compatibility log bridge
     return modern ? runWithModernLog(context.mcpReq.log, callback) : callback();

@@ -80,6 +80,37 @@ function toolStructuralSnapshot(tools: ToolSnapshotInput[]) {
   return tools.map(toolSnapshot);
 }
 
+async function checkStructuredResults(client: Client, lite: string) {
+  const tools = (await client.listTools()).tools;
+  for (const definition of [SUGGESTIONS_TOOL, INSTANCE_INFO_TOOL, WEB_SEARCH_TOOL]) {
+    assert.ok(definition.outputSchema);
+    assert.deepEqual(tools.find(tool => tool.name === definition.name)?.outputSchema, definition.outputSchema);
+  }
+  const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+  const suggest = await call('searxng_search_suggestions', { query: 'term' });
+  assert.deepEqual(suggest.structuredContent, { query: 'term', suggestions: ['one'] });
+  assert.equal((suggest.content[0] as {text: string}).text, JSON.stringify(suggest.structuredContent, null, 2));
+  const info = await call('searxng_instance_info', {});
+  assert.equal((info.structuredContent as {available: boolean}).available, true);
+  assert.deepEqual(info.structuredContent, JSON.parse((info.content[0] as {text: string}).text));
+
+  process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT = 'json';
+  for (const detail of ['full', 'compact']) {
+    const args = { query: 'lookup-' + lite + detail, result_detail: detail };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const json = await call('searxng_web_search', args);
+      const data = JSON.parse((json.content[0] as {text: string}).text);
+      assert.deepEqual(json.structuredContent, { format: 'json', data });
+      if (detail === 'full' && attempt === 1) assert.equal(data.cached, true);
+    }
+    const text = await call('searxng_web_search', { ...args, response_format: 'text' });
+    assert.deepEqual(text.structuredContent, { format: 'text', text: (text.content[0] as {text: string}).text });
+  }
+  const invalid = await call('searxng_web_search', { pageno: -1 });
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.structuredContent, undefined);
+}
+
 function wireJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -910,6 +941,36 @@ async function runTests() {
       clearInstanceInfoCacheForTests();
       fetchMocker.restore();
       await client.close();
+    }
+  }, results);
+
+  await testFunction('full and Lite structured results preserve text, formats, cache hits and tool errors', async () => {
+    const previous = { lite: process.env.SEARXNG_LITE_TOOLS, format: process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT,
+      url: process.env.SEARXNG_URL };
+    process.env.SEARXNG_URL = 'https://structured.example.com';
+    fetchMocker.mock(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/autocompleter')) return createMockFetch({ json: ['term', ['one']] })(input);
+      if (url.pathname.endsWith('/config')) return createMockFetch({ json: { categories: ['general'] } })(input);
+      return createMockFetch({ body: SEARXNG_RESPONSE })(input);
+    });
+    try {
+      for (const lite of ['false', 'true']) {
+        process.env.SEARXNG_LITE_TOOLS = lite;
+        const { client } = await connect();
+        try {
+          await checkStructuredResults(client, lite);
+        } finally {
+          await client.close();
+        }
+      }
+    } finally {
+      fetchMocker.restore();
+      for (const [key, value] of Object.entries({ SEARXNG_LITE_TOOLS: previous.lite,
+        SEARXNG_DEFAULT_RESPONSE_FORMAT: previous.format, SEARXNG_URL: previous.url })) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   }, results);
 
