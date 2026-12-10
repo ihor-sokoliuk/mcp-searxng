@@ -1554,6 +1554,112 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Content-Type charset is used to decode the response body', async () => {
+    const mockServer = createMockServer();
+    const cases = [
+      // "Привет" in windows-1251
+      { charset: 'windows-1251', bytes: [0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2], expected: 'Привет' },
+      // "日本" in Shift_JIS, with a quoted, mixed-case parameter
+      { charset: '"Shift_JIS"', bytes: [0x93, 0xfa, 0x96, 0x7b], expected: '日本' },
+      // "café" in ISO-8859-1
+      { charset: 'ISO-8859-1', bytes: [0x63, 0x61, 0x66, 0xe9], expected: 'café' },
+    ];
+
+    for (const { charset, bytes, expected } of cases) {
+      urlCache.clear();
+      const body = Buffer.concat([
+        Buffer.from('<html><body><h1>', 'ascii'),
+        Buffer.from(bytes),
+        Buffer.from('</h1></body></html>', 'ascii'),
+      ]);
+      const { url, close } = await startTestServer({
+        headers: { 'content-type': `text/html; charset=${charset}` },
+        body,
+      });
+      try {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+        assert.equal(result, `# ${expected}`, `charset=${charset}`);
+      } finally {
+        await close();
+      }
+    }
+    urlCache.clear();
+  }, results);
+
+  await testFunction('UTF-8 byte order mark takes precedence over the Content-Type charset', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'text/html; charset=windows-1251' },
+      body: Buffer.concat([
+        Buffer.from([0xef, 0xbb, 0xbf]),
+        Buffer.from('<html><body><h1>Привет</h1></body></html>', 'utf-8'),
+      ]),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      assert.equal(result, '# Привет');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('Unknown Content-Type charset falls back to UTF-8', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'text/plain; charset=x-not-a-charset' },
+      body: Buffer.from('naïve', 'utf-8'),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      assert.ok(result.includes('naïve'), `Expected UTF-8 text, got: ${result}`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('JSON is decoded as UTF-8 even when Content-Type declares another charset', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // RFC 8259 §8.1 and §11: JSON is UTF-8 and a charset parameter has no effect.
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'application/json; charset=iso-8859-1' },
+      body: Buffer.from('{"name":"café"}', 'utf-8'),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      const json = result.match(/^```json\n([\s\S]*)\n```$/);
+      assert.ok(json, `Expected a fenced JSON block, got: ${result}`);
+      assert.equal(JSON.parse(json[1]).name, 'café');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('A charset inside a quoted Content-Type parameter is not the charset', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const { url, close } = await startTestServer({
+      headers: { 'content-type': 'text/plain; note="a;charset=windows-1251;b"; charset=utf-8' },
+      body: Buffer.from('café', 'utf-8'),
+    });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+      assert.ok(result.includes('café'), `Expected the declared charset=utf-8 to be used, got: ${result}`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   // ── HTML → Markdown conversion ────────────────────────────────────────────
 
   await testFunction('Successful HTML to Markdown conversion', async () => {
@@ -2935,6 +3041,33 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Section extraction - matches escaped and visible heading text', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <h2><a href="#depends%5Fon">depends_on</a></h2><p>Dependency options.</p>
+      <h3>Short syntax</h3><p>Child section.</p>
+      <h2>Sibling</h2><p>Outside the selected section.</p>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const expected = [
+        '## [depends\\_on](#depends%5Fon)',
+        'Dependency options.',
+        '### Short syntax',
+        'Child section.',
+      ].join('\n\n');
+      for (const section of ['depends\\_on', 'depends%5Fon', 'depends_on', 'DEPENDS_ON']) {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section });
+        assert.equal(result.trimEnd(), expected, `Expected section for ${section}`);
+      }
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('Section extraction - section not found returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
@@ -2979,6 +3112,56 @@ async function runTests() {
         !result.includes('Regex-like near miss'),
         'Expected regex-like near miss to be excluded',
       );
+    } finally {
+      await close();
+    }
+  }, results);
+
+  await testFunction('Section extraction - ignores # lines inside fenced code blocks', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <html><body>
+        <h2>Installation</h2>
+        <pre><code># install dependencies
+npm ci
+## build
+npm run build</code></pre>
+        <p>Install steps here.</p>
+        <h2>Usage</h2><p>Usage details here.</p>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Installation',
+      });
+      assert.ok(result.includes('npm run build'), `Expected the whole code block, got: ${result}`);
+      assert.ok(result.includes('Install steps here.'), `Expected text after the code block, got: ${result}`);
+      assert.ok(!result.includes('Usage'), `Expected "Usage" NOT in section result: ${result}`);
+    } finally {
+      await close();
+    }
+  }, results);
+
+  await testFunction('Section extraction - "#" text without a space does not end a section', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <html><body>
+        <h2>Usage</h2><p>#hashtag paragraph.</p><p>Usage details here.</p>
+        <h2>License</h2><p>MIT.</p>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Usage',
+      });
+      assert.ok(result.includes('Usage details here.'), `Expected full section body, got: ${result}`);
+      assert.ok(!result.includes('MIT.'), `Expected "License" NOT in section result: ${result}`);
     } finally {
       await close();
     }
@@ -3086,6 +3269,76 @@ async function runTests() {
       assert.ok(!result.includes('Some paragraph text'), `Paragraph should be excluded`);
     } finally {
       await close();
+    }
+  }, results);
+
+  await testFunction('readHeadings ignores # lines inside fenced code blocks', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <html><body>
+        <h1>Main Title</h1>
+        <pre><code># shell comment
+echo hi</code></pre>
+        <h2>Chapter One</h2>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(result, '# Main Title\n## Chapter One');
+    } finally {
+      await close();
+    }
+  }, results);
+
+  await testFunction('readHeadings does not treat inline code with backticks as a fence', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const testHtml = `
+      <html><body>
+        <h1>Code blocks</h1>
+        <p><code>\`\`\`</code> starts a fenced block.</p>
+        <h2>Closing</h2>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(result, '# Code blocks\n## Closing');
+    } finally {
+      await close();
+    }
+  }, results);
+
+  await testFunction('A fence followed by a no-break space does not close a code block', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // The converter keeps &nbsp; as U+00A0, which trim() would strip; only
+    // spaces or tabs may follow a closing fence (CommonMark §4.5).
+    const testHtml = '<h1>Start</h1><pre><code>line\n```&nbsp;\n# snippet</code></pre><h1>Next</h1><p>next body</p>';
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(headings, '# Start\n# Next');
+
+      urlCache.clear();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Next',
+      });
+      assert.equal(section, '# Next\n\nnext body');
+    } finally {
+      await close();
+      urlCache.clear();
     }
   }, results);
 

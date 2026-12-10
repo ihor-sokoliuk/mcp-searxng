@@ -225,7 +225,7 @@ async function assertModernDiscoveryAndResources({ envelope, modernPost }: Moder
   }, 'tools/list');
   assert.equal(tools.status, 200);
   assert.deepEqual(tools.body.result.tools.map((tool: { name: string }) => tool.name), [
-    'searxng_web_search', 'searxng_search_suggestions', 'searxng_instance_info', 'web_url_read',
+    'searxng_web_search', 'searxng_search_suggestions', 'searxng_instance_info', 'web_url_read', 'reverse_image_search',
   ]);
 
   const resources = await modernPost({

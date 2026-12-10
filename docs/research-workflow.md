@@ -1,7 +1,7 @@
 # Evidence-Focused Research Workflow
 
 Use this client-neutral workflow when an agent must support an answer with
-traceable evidence. It composes the four mcp-searxng tools without requiring
+traceable evidence. It uses mcp-searxng search and reading tools without requiring
 every tool on every task.
 
 ## Choose the tool that advances the task

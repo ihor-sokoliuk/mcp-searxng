@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { parse } from "node-html-parser";
-import { SearXNGWeb, type ResultDetail, type SearXNGWebInfobox } from "./types.js";
-import { getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
+import { SearXNGWeb, type ResultDetail, parseReverseImageArgs, type SearXNGWebInfobox } from "./types.js";
+import { getInstancesForEngines, getEngineTimeRangeSupport, getKnownCategories, getKnownEngines } from "./instance-info.js";
 import { applySearchRequestConfig, fetchSearxng } from "./proxy.js";
 import { logMessage } from "./logging.js";
 import { searchCache } from "./search-cache.js";
@@ -639,7 +639,7 @@ function getDefaultLanguage(): string {
   return process.env.SEARXNG_DEFAULT_LANGUAGE ?? "all";
 }
 
-function getDefaultResponseFormat(mcpServer: McpServer): ResponseFormat {
+export function getDefaultResponseFormat(mcpServer: McpServer): ResponseFormat {
   const rawValue = process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT;
   if (rawValue === undefined || rawValue.trim() === "") {
     return "text";
@@ -1043,6 +1043,30 @@ async function fetchSearchPages(
   };
 }
 
+async function reverseImageScope(mcpServer: McpServer, engines?: string) {
+  const names = splitCommaSeparated(engines ?? "");
+  if (!names.length) names.push("tineye");
+  const targets = await getInstancesForEngines(mcpServer, names);
+  if (targets?.length === 0) {
+    throw new MCPSearXNGError("None of the requested engines is enabled. Enable TinEye on a configured SearXNG instance or select an enabled reverse-image engine using the engines parameter.");
+  }
+  return { engines: names.join(","), instances: targets };
+}
+
+export async function performReverseImageSearch(mcpServer: McpServer, input: unknown): Promise<string> {
+  const args = parseReverseImageArgs(input);
+  if (!args) throw new MCPSearXNGError("Supply an absolute HTTP(S) image URL and valid search filters.");
+  const scope = await reverseImageScope(mcpServer, args.engines);
+  const format = args.response_format ?? getDefaultResponseFormat(mcpServer);
+  const result = await performWebSearch(
+    mcpServer, args.image_url, args.pageno, args.time_range, args.language,
+    args.safesearch === undefined ? undefined : Number(args.safesearch), args.min_score,
+    args.num_results, args.categories, scope.engines, format, "full", args.pages,
+    args.include_domains, args.exclude_domains, scope.instances,
+  );
+  return format === "json" ? JSON.stringify({ ...JSON.parse(result), image_url: args.image_url }, null, 2) : result;
+}
+
 export async function performWebSearch(
   mcpServer: McpServer,
   query: string,
@@ -1059,6 +1083,7 @@ export async function performWebSearch(
   pages: number = 1,
   include_domains?: string,
   exclude_domains?: string,
+  instances = getSearxngInstances(),
 ) {
   // The tool schema rejects out-of-range input; retain a defensive internal cap.
   const pageCount = Number.isInteger(pages) && pages > 0 ? Math.min(pages, 5) : 1;
@@ -1104,7 +1129,6 @@ export async function performWebSearch(
 
   const SEARCH_TIMEOUT_MS = getSearchTimeoutMs(mcpServer);
   const responseMaxBytes = resolveSearxngResponseMaxBytes(mcpServer);
-  const instances = getSearxngInstances();
   const fanoutEnabled = isSearxngFanoutEnabled();
   const includeProvenance = instances.length > 1;
   const request: SearchRequest = {
@@ -1234,7 +1258,7 @@ export async function performWebSearch(
       }
       const category = asTextLineString(r.category).trim();
       const publishedDate = asTextLineString(r.publishedDate).trim();
-      const thumbnail = asTextLineString(r.thumbnail).trim();
+      const thumbnail = asTextLineString(r.thumbnail ?? r.thumbnail_src).trim();
       const imageSource = asTextLineString(r.img_src).trim();
       const resolution = asTextLineString(r.resolution).trim();
       if (category) lines.push(`Category: ${category}`);

@@ -129,6 +129,9 @@ the `MCP_HTTP_STATELESS=true` legacy mode are sessionless; see
 | `searxng_search_suggestions` | Complete or refine a query, trying configured replicas in order |
 | `searxng_instance_info` | Inspect categories, engines and defaults |
 | `web_url_read` | Read a known URL as text/Markdown |
+| `reverse_image_search` | Find pages containing an existing image. Supply its public HTTP(S) URL as `image_url`. Enable TinEye on a SearXNG instance or specify another reverse-image engine with `engines`. For images matching a text description, use `searxng_web_search` with `categories: "images"`. |
+
+Search, suggestions, and instance information also advertise an MCP `outputSchema` and return `structuredContent` alongside their text. Suggestions expose `{ query, suggestions }`. Instance information exposes its capability report, including `available`. Web search returns `{ format: "text", text }` or `{ format: "json", data }`, according to the requested or configured response format. These shapes also apply in Lite mode and on cache hits.
 
 The [tool guide](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/tools.md) contains examples and the full parameter
 reference. The optional [research workflow](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/research-workflow.md)

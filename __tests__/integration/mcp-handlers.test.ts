@@ -37,9 +37,12 @@ import {
   LITE_SUGGESTIONS_TOOL,
   LITE_WEB_SEARCH_TOOL,
   READ_URL_TOOL,
+  REVERSE_IMAGE_TOOL,
+  LITE_REVERSE_IMAGE_TOOL,
   SUGGESTIONS_TOOL,
   WEB_SEARCH_TOOL,
 } from '../../src/types.js';
+import { clearInstanceInfoCacheForTests } from '../../src/instance-info.js';
 import { FetchMocker, createCapturingMockFetch, createMockFetch } from '../helpers/mock-fetch.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
 
@@ -75,6 +78,37 @@ function toolSnapshot(tool: ToolSnapshotInput) {
 
 function toolStructuralSnapshot(tools: ToolSnapshotInput[]) {
   return tools.map(toolSnapshot);
+}
+
+async function checkStructuredResults(client: Client, lite: string) {
+  const tools = (await client.listTools()).tools;
+  for (const definition of [SUGGESTIONS_TOOL, INSTANCE_INFO_TOOL, WEB_SEARCH_TOOL]) {
+    assert.ok(definition.outputSchema);
+    assert.deepEqual(tools.find(tool => tool.name === definition.name)?.outputSchema, definition.outputSchema);
+  }
+  const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+  const suggest = await call('searxng_search_suggestions', { query: 'term' });
+  assert.deepEqual(suggest.structuredContent, { query: 'term', suggestions: ['one'] });
+  assert.equal((suggest.content[0] as {text: string}).text, JSON.stringify(suggest.structuredContent, null, 2));
+  const info = await call('searxng_instance_info', {});
+  assert.equal((info.structuredContent as {available: boolean}).available, true);
+  assert.deepEqual(info.structuredContent, JSON.parse((info.content[0] as {text: string}).text));
+
+  process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT = 'json';
+  for (const detail of ['full', 'compact']) {
+    const args = { query: 'lookup-' + lite + detail, result_detail: detail };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const json = await call('searxng_web_search', args);
+      const data = JSON.parse((json.content[0] as {text: string}).text);
+      assert.deepEqual(json.structuredContent, { format: 'json', data });
+      if (detail === 'full' && attempt === 1) assert.equal(data.cached, true);
+    }
+    const text = await call('searxng_web_search', { ...args, response_format: 'text' });
+    assert.deepEqual(text.structuredContent, { format: 'text', text: (text.content[0] as {text: string}).text });
+  }
+  const invalid = await call('searxng_web_search', { pageno: -1 });
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.structuredContent, undefined);
 }
 
 function wireJson<T>(value: T): T {
@@ -520,7 +554,7 @@ async function runTests() {
       const admitted = await first.client.callTool({ name: 'searxng_web_search', arguments: { query: 'admitted' } });
       assert.equal(admitted.isError, undefined);
       const listed = await second.client.listTools();
-      assert.equal(listed.tools.length, 4);
+      assert.equal(listed.tools.length, 5);
       const rejection = await second.client.callTool({ name: 'searxng_web_search', arguments: { query: 'rejected' } });
       assert.equal(rejection.isError, true);
       assert.equal((rejection.content[0] as { text: string }).text, TOOL_ADMISSION_REJECTION_MESSAGE);
@@ -687,7 +721,7 @@ async function runTests() {
     const { client } = await connect();
     const result = await client.listTools();
 
-    assert.equal(result.tools.length, 4);
+    assert.equal(result.tools.length, 5);
     assert.ok(result.tools.find((t) => t.name === 'searxng_web_search'), 'missing searxng_web_search');
     assert.ok(result.tools.find((t) => t.name === 'searxng_search_suggestions'), 'missing searxng_search_suggestions');
     assert.ok(result.tools.find((t) => t.name === 'searxng_instance_info'), 'missing searxng_instance_info');
@@ -703,7 +737,7 @@ async function runTests() {
     const { client } = await connect();
     const result = await client.listTools();
 
-    assert.equal(result.tools.length, 4);
+    assert.equal(result.tools.length, 5);
     const searchTool = result.tools.find((t) => t.name === 'searxng_web_search');
     const suggestionsTool = result.tools.find((t) => t.name === 'searxng_search_suggestions');
     const instanceInfoTool = result.tools.find((t) => t.name === 'searxng_instance_info');
@@ -798,10 +832,18 @@ async function runTests() {
   }, results);
 
   await testFunction('full and lite tools retain reviewable source, wire, and structural contracts', async () => {
-    const fullDefinitions = [WEB_SEARCH_TOOL, SUGGESTIONS_TOOL, INSTANCE_INFO_TOOL, READ_URL_TOOL];
-    const liteDefinitions = [LITE_WEB_SEARCH_TOOL, LITE_SUGGESTIONS_TOOL, LITE_INSTANCE_INFO_TOOL, LITE_READ_URL_TOOL];
-    const fullExpectedInServedOrder = [FULL_TOOL_STRUCTURAL_SNAPSHOTS[0], FULL_TOOL_STRUCTURAL_SNAPSHOTS[2], FULL_TOOL_STRUCTURAL_SNAPSHOTS[3], FULL_TOOL_STRUCTURAL_SNAPSHOTS[1]];
-    const liteExpectedInServedOrder = [LITE_TOOL_STRUCTURAL_SNAPSHOTS[0], LITE_TOOL_STRUCTURAL_SNAPSHOTS[2], LITE_TOOL_STRUCTURAL_SNAPSHOTS[3], LITE_TOOL_STRUCTURAL_SNAPSHOTS[1]];
+    const fullDefinitions = [WEB_SEARCH_TOOL, SUGGESTIONS_TOOL, INSTANCE_INFO_TOOL, READ_URL_TOOL, REVERSE_IMAGE_TOOL];
+    const liteDefinitions = [LITE_WEB_SEARCH_TOOL, LITE_SUGGESTIONS_TOOL, LITE_INSTANCE_INFO_TOOL, LITE_READ_URL_TOOL, LITE_REVERSE_IMAGE_TOOL];
+    const imageUrl = { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined };
+    const imageKey = { image_url: imageUrl };
+    const reverseSnapshot = {
+      name: 'reverse_image_search', required: ['image_url'], annotations: { readOnlyHint: true, openWorldHint: true },
+      propertyOrder: ['image_url'], properties: imageKey,
+    };
+    const { query: _query, result_detail: _detail, ...filters } = FULL_TOOL_STRUCTURAL_SNAPSHOTS[0].properties;
+    const fullReverse = { ...reverseSnapshot, properties: { ...imageKey, ...filters }, propertyOrder: ['image_url', ...Object.keys(filters)] };
+    const fullExpectedInServedOrder = [FULL_TOOL_STRUCTURAL_SNAPSHOTS[0], FULL_TOOL_STRUCTURAL_SNAPSHOTS[2], FULL_TOOL_STRUCTURAL_SNAPSHOTS[3], FULL_TOOL_STRUCTURAL_SNAPSHOTS[1], fullReverse];
+    const liteExpectedInServedOrder = [LITE_TOOL_STRUCTURAL_SNAPSHOTS[0], LITE_TOOL_STRUCTURAL_SNAPSHOTS[2], LITE_TOOL_STRUCTURAL_SNAPSHOTS[3], LITE_TOOL_STRUCTURAL_SNAPSHOTS[1], reverseSnapshot];
 
     const descriptionsChanged = wireJson(fullDefinitions);
     descriptionsChanged[0].description = 'Updated search tool wording';
@@ -831,11 +873,9 @@ async function runTests() {
   }, results);
 
   await testFunction('active package roots and server source exclude the retired monolithic SDK', () => {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-local manifest assertion.
     const packageManifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
     assert.equal(packageManifest.dependencies?.['@modelcontextprotocol/sdk'], undefined);
     assert.equal(packageManifest.devDependencies?.['@modelcontextprotocol/sdk'], undefined);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- fixed repository-local source assertion.
     const serverSource = readFileSync(new URL('../../src/index.ts', import.meta.url), 'utf8');
     assert.doesNotMatch(serverSource, /@modelcontextprotocol\/sdk/);
   }, results);
@@ -866,6 +906,75 @@ async function runTests() {
   }, results);
 
   // ── tools/call: searxng_web_search ──────────────────────────────────────────
+
+  await testFunction('reverse image lookup validates before requesting capabilities and routes valid URLs', async () => {
+    const { client } = await connect();
+    clearInstanceInfoCacheForTests();
+    let requests = 0;
+    let disabled = false;
+    fetchMocker.mock(async input => {
+      requests++;
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/config')) return createMockFetch({ json: { engines: [{ name: 'TinEye', disabled }] } })(input);
+      assert.equal(url.searchParams.get('engines'), 'TinEye');
+      return createMockFetch({ json: { results: [], number_of_results: 0 } })(input);
+    });
+    try {
+      for (const image_url of ['relative.jpg', 'foo', 'https://example.org/with raw spaces', 'https://example.org/a\\b', 'file:///tmp/image', 'https://', 'https://user:pass@example.com/i', 'http://localhost/i', 'https://192.168.0.1/i', 'http://[::1]/i']) {
+        assert.equal((await client.callTool({ name: 'reverse_image_search', arguments: { image_url } })).isError, true);
+      }
+      for (const extra of [{ query: 'other' }, { result_detail: 'compact' }]) {
+        const response = await client.callTool({ name: 'reverse_image_search', arguments: {
+          image_url: 'https://example.org/art.jpg', ...extra,
+        } });
+        assert.equal(response.isError, true);
+      }
+      assert.equal(requests, 0);
+      const image_url = 'https://example.org/art.jpg';
+      const response = await client.callTool({ name: 'reverse_image_search', arguments: { image_url, response_format: 'json' } });
+      assert.equal(response.isError, undefined, JSON.stringify(response.content));
+      assert.equal(JSON.parse((response.content[0] as {text: string}).text).image_url, image_url);
+      disabled = true;
+      clearInstanceInfoCacheForTests();
+      const unavailable = await client.callTool({ name: 'reverse_image_search', arguments: { image_url } });
+      assert.equal(unavailable.isError, true);
+      assert.match((unavailable.content[0] as {text: string}).text, /Enable TinEye/);
+    } finally {
+      clearInstanceInfoCacheForTests();
+      fetchMocker.restore();
+      await client.close();
+    }
+  }, results);
+
+  await testFunction('full and Lite structured results preserve text, formats, cache hits and tool errors', async () => {
+    const previous = { lite: process.env.SEARXNG_LITE_TOOLS, format: process.env.SEARXNG_DEFAULT_RESPONSE_FORMAT,
+      url: process.env.SEARXNG_URL };
+    process.env.SEARXNG_URL = 'https://structured.example.com';
+    fetchMocker.mock(async input => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/autocompleter')) return createMockFetch({ json: ['term', ['one']] })(input);
+      if (url.pathname.endsWith('/config')) return createMockFetch({ json: { categories: ['general'] } })(input);
+      return createMockFetch({ body: SEARXNG_RESPONSE })(input);
+    });
+    try {
+      for (const lite of ['false', 'true']) {
+        process.env.SEARXNG_LITE_TOOLS = lite;
+        const { client } = await connect();
+        try {
+          await checkStructuredResults(client, lite);
+        } finally {
+          await client.close();
+        }
+      }
+    } finally {
+      fetchMocker.restore();
+      for (const [key, value] of Object.entries({ SEARXNG_LITE_TOOLS: previous.lite,
+        SEARXNG_DEFAULT_RESPONSE_FORMAT: previous.format, SEARXNG_URL: previous.url })) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }, results);
 
   await testFunction('tools/call searxng_web_search returns text content', async () => {
     process.env.SEARXNG_URL = 'http://localhost:8080';

@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import { MIMEType } from "node:util";
 import { assertSafeOutput } from "./credential-output.js";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
@@ -108,21 +109,62 @@ function applyCharacterPagination(content: string, startChar: number = 0, maxLen
   return content.slice(start, end);
 }
 
+/**
+ * Return the ATX heading level of each line, or 0 for a non-heading line.
+ *
+ * Lines inside fenced code blocks are never headings: converted pages often
+ * contain shell or Python snippets whose "# comment" lines would otherwise be
+ * listed by readHeadings or end a section early.
+ */
+function getHeadingLevels(lines: string[]): number[] {
+  let fence: { marker: string; length: number } | null = null;
+
+  return lines.map((line) => {
+    // A backtick fence's info string cannot contain backticks (CommonMark), so
+    // a line starting with an inline code span such as "```` ``` ````" is not a fence.
+    const fenceMatch = line.match(/^ {0,3}(`{3,}(?!.*`)|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      const length = fenceMatch[1].length;
+      if (fence === null) {
+        fence = { marker, length };
+      } else if (
+        marker === fence.marker &&
+        length >= fence.length &&
+        // Only spaces or tabs may follow a closing fence (CommonMark §4.5).
+        // trim() would also accept other whitespace such as the no-break
+        // space the converter keeps for &nbsp;, closing the block too early.
+        /^[ \t]*$/.test(line.slice(fenceMatch[0].length))
+      ) {
+        fence = null;
+      }
+      return 0;
+    }
+    if (fence !== null) {
+      return 0;
+    }
+
+    const headingMatch = line.match(/^(#{1,6})\s/);
+    return headingMatch ? headingMatch[1].length : 0;
+  });
+}
+
 function extractSection(markdownContent: string, sectionHeading: string): string {
   const lines = markdownContent.split('\n');
+  const levels = getHeadingLevels(lines);
   const normalizedHeading = sectionHeading.toLowerCase();
 
-  let startIndex = -1;
-  let currentLevel = 0;
-
   // Find the section start — string match avoids RegExp constructor with user input
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (/^#{1,6}\s/.test(line) && line.toLowerCase().includes(normalizedHeading)) {
-      startIndex = i;
-      currentLevel = (line.match(/^#+/) || [''])[0].length;
-      break;
-    }
+  let startIndex = lines.findIndex(
+    (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+  );
+  if (startIndex === -1) {
+    // Preserve existing raw matches before trying punctuation escaped by HTML conversion.
+    startIndex = lines.findIndex((line, i) => {
+      if (levels[i] === 0) return false;
+      const unescapedHeading = line.replace(/\x5c([\x5c`*_~[\]#>+=.-])/g, '$1');
+      return unescapedHeading.toLowerCase().includes(normalizedHeading);
+    });
   }
 
   if (startIndex === -1) {
@@ -130,11 +172,10 @@ function extractSection(markdownContent: string, sectionHeading: string): string
   }
 
   // Find the section end (next heading of same or higher level)
+  const currentLevel = levels[startIndex];
   let endIndex = lines.length;
   for (let i = startIndex + 1; i < lines.length; i++) {
-    const line = lines[i];
-    const match = line.match(/^#+/);
-    if (match && match[0].length <= currentLevel) {
+    if (levels[i] > 0 && levels[i] <= currentLevel) {
       endIndex = i;
       break;
     }
@@ -147,7 +188,6 @@ function extractParagraphRange(markdownContent: string, range: string): string {
   const paragraphs = markdownContent.split('\n\n').filter(p => p.trim().length > 0);
 
   // Parse range (e.g., "1-5", "3", "10-")
-  // eslint-disable-next-line security/detect-unsafe-regex
   const rangeMatch = range.match(/^(\d+)(?:-(\d*))?$/);
   if (!rangeMatch) {
     return "";
@@ -175,7 +215,8 @@ function extractParagraphRange(markdownContent: string, range: string): string {
 
 function extractHeadings(markdownContent: string): string {
   const lines = markdownContent.split('\n');
-  const headings = lines.filter(line => /^#{1,6}\s/.test(line));
+  const levels = getHeadingLevels(lines);
+  const headings = lines.filter((_, i) => levels[i] > 0);
 
   if (headings.length === 0) {
     return "No headings found in the content.";
@@ -522,6 +563,50 @@ async function readResponseBytesWithLimit(
   };
 }
 
+/**
+ * Return the charset parameter of a Content-Type header, or null when there
+ * is none or the header is not a valid media type. MIMEType parses quoted
+ * parameter values, so a ";" or "charset=" inside one (as in
+ * `note="a;charset=windows-1251"`) is not taken as a parameter.
+ */
+function getDeclaredCharset(contentType: string | null): string | null {
+  if (!contentType) {
+    return null;
+  }
+  try {
+    return new MIMEType(contentType).params.get("charset");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decode with the charset declared in Content-Type (e.g. windows-1251 or
+ * Shift_JIS pages), falling back to UTF-8 when none is declared or the label
+ * is not supported by this Node.js build. A UTF-8 byte order mark takes
+ * precedence over the declared charset, as in the WHATWG Encoding standard.
+ * JSON is always UTF-8: it has no charset parameter, and one that is sent
+ * anyway has no effect (RFC 8259 §8.1, §11).
+ */
+function createBodyDecoder(contentType: string | null, bytes: Uint8Array): TextDecoder {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    return new TextDecoder("utf-8");
+  }
+  if (classifyContentType(contentType).kind === "json") {
+    return new TextDecoder("utf-8");
+  }
+
+  const charset = getDeclaredCharset(contentType);
+  if (charset) {
+    try {
+      return new TextDecoder(charset);
+    } catch {
+      // Unknown or unsupported label: UTF-8 is the most useful default.
+    }
+  }
+  return new TextDecoder("utf-8");
+}
+
 async function readResponseBodyWithLimit(
   response: Response,
   maxBytes: number,
@@ -533,7 +618,7 @@ async function readResponseBodyWithLimit(
   }
   return {
     exceeded: false,
-    text: new TextDecoder("utf-8").decode(result.bytes),
+    text: createBodyDecoder(response.headers.get("content-type"), result.bytes).decode(result.bytes),
     bytesRead: result.bytesRead,
     hasNulInPrefix: result.hasNulInPrefix,
   };

@@ -90,7 +90,8 @@ export function createConfigResource(mcpServer?: McpServer) {
         "searxng_web_search",
         "searxng_search_suggestions",
         "searxng_instance_info",
-        "web_url_read"
+        "web_url_read",
+        "reverse_image_search"
       ],
       logging: true,
       resources: true,
@@ -159,6 +160,9 @@ Reads and converts web page content to Markdown format.
 - \`section\` (optional): Extract content under a heading
 - \`paragraphRange\` (optional): Return a paragraph range such as "1-5" or "10-"
 - \`readHeadings\` (optional): Return only headings
+
+### 5. reverse_image_search
+Supply a public image URL in image_url to find matching pages. SearXNG forwards the URL to TinEye by default. Omit private or signed URLs. Select other configured reverse-image engines with the engines parameter. Lite also accepts explicit search filters.
 
 ## Configuration
 

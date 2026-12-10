@@ -1,3 +1,4 @@
+import { assertUrlAllowed } from "./url-security.js";
 import type { Tool } from "@modelcontextprotocol/server";
 
 export interface SearXNGWebResult {
@@ -10,6 +11,7 @@ export interface SearXNGWebResult {
   category?: string;
   publishedDate?: string;
   thumbnail?: string;
+  thumbnail_src?: string;
   img_src?: string;
   resolution?: string;
 }
@@ -206,7 +208,41 @@ export function isSearXNGInstanceInfoArgs(args: unknown): args is {
   return true;
 }
 
+const stringList = { type: "array", items: { type: "string" } };
+const suggestionsOutput: Tool["outputSchema"] = {
+  type: "object", required: ["query", "suggestions"],
+  properties: { query: { type: "string" }, suggestions: stringList },
+};
+
+const instanceInfoOutput: Tool["outputSchema"] = {
+  type: "object", required: ["available"],
+  properties: {
+    available: { type: "boolean" },
+    message: { type: "string" },
+    instancesReachable: stringList,
+    instancesUnreachable: { type: "array", items: { type: "object" } },
+    categories: { type: "object", properties: { available: stringList, common: stringList } },
+    engines: { type: "object" }, defaults: { type: "object" },
+  },
+  oneOf: [
+    { properties: { available: { const: true } }, required: ["instancesReachable", "categories", "defaults"] },
+    { properties: { available: { const: false } }, required: ["message"] },
+  ],
+};
+
+const searchOutput: Tool["outputSchema"] = {
+  type: "object",
+  oneOf: [
+    { type: "object", properties: { format: { const: "text" }, text: { type: "string" } },
+      required: ["format", "text"], additionalProperties: false },
+    { type: "object", properties: { format: { const: "json" }, data: {
+      type: "object", properties: { results: { type: "array" } }, required: ["results"],
+    } }, required: ["format", "data"], additionalProperties: false },
+  ],
+};
+
 export const WEB_SEARCH_TOOL: Tool = {
+  outputSchema: searchOutput,
   name: "searxng_web_search",
   description:
     "Searches the web using SearXNG and returns a list of results, each with a title, URL, and content snippet. " +
@@ -307,7 +343,46 @@ export const WEB_SEARCH_TOOL: Tool = {
   },
 };
 
+function isImageUrl(value: unknown): value is string {
+  if (typeof value !== "string" || /\s/u.test(value)) return false;
+  if (!/^https?:\/\//i.test(value) || value.includes("\\")) return false;
+  try {
+    const url = new URL(value);
+    assertUrlAllowed(url);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export function parseReverseImageArgs(input: unknown) {
+  if (!input || typeof input !== "object" || !("image_url" in input) || !isImageUrl(input.image_url)) return;
+  if ("query" in input || "result_detail" in input) return;
+  const args: unknown = { ...input, query: input.image_url };
+  return isSearXNGWebSearchArgs(args) ? { ...args, image_url: input.image_url } : undefined;
+}
+
+const imageUrlProperty = { type: "string", description: "Absolute HTTP(S) URL of the image to look up." };
+const reverseFilters = { ...WEB_SEARCH_TOOL.inputSchema.properties };
+delete reverseFilters.query;
+delete reverseFilters.result_detail;
+
+export const REVERSE_IMAGE_TOOL: Tool = {
+  name: "reverse_image_search",
+  description: "Find pages matching an existing image URL. SearXNG sends the URL to TinEye by default. Override engines to select another enabled engine. Use a public image URL without private or signed query parameters.",
+  annotations: WEB_SEARCH_TOOL.annotations,
+  inputSchema: {
+    type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty, ...reverseFilters },
+  },
+};
+
+export const LITE_REVERSE_IMAGE_TOOL: Tool = {
+  ...REVERSE_IMAGE_TOOL,
+  inputSchema: { type: "object", required: ["image_url"], properties: { image_url: imageUrlProperty } },
+};
+
 export const SUGGESTIONS_TOOL: Tool = {
+  outputSchema: suggestionsOutput,
   name: "searxng_search_suggestions",
   description:
     "Returns autocomplete suggestions from the configured SearXNG instance. " +
@@ -334,6 +409,7 @@ export const SUGGESTIONS_TOOL: Tool = {
 };
 
 export const INSTANCE_INFO_TOOL: Tool = {
+  outputSchema: instanceInfoOutput,
   name: "searxng_instance_info",
   description:
     "Discovers capabilities from all reachable configured SearXNG instances via /config, including categories.common/available, engines.common/available, defaults, locales, and plugins.",
@@ -369,6 +445,7 @@ export const INSTANCE_INFO_TOOL: Tool = {
 };
 
 export const LITE_WEB_SEARCH_TOOL: Tool = {
+  outputSchema: searchOutput,
   name: "searxng_web_search",
   description: "Web search. Returns titles, URLs, snippets. Image search: categories=images with result_detail=full returns available image/thumbnail URLs and resolution.",
   inputSchema: {
@@ -379,6 +456,7 @@ export const LITE_WEB_SEARCH_TOOL: Tool = {
 };
 
 export const LITE_SUGGESTIONS_TOOL: Tool = {
+  outputSchema: suggestionsOutput,
   name: "searxng_search_suggestions",
   description: "Autocomplete search query suggestions.",
   inputSchema: {
@@ -389,6 +467,7 @@ export const LITE_SUGGESTIONS_TOOL: Tool = {
 };
 
 export const LITE_INSTANCE_INFO_TOOL: Tool = {
+  outputSchema: instanceInfoOutput,
   name: "searxng_instance_info",
   description: "Discover SearXNG instance capabilities.",
   inputSchema: {

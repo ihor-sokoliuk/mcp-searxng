@@ -8,6 +8,7 @@ tool names and arguments; your client may display a server prefix or group.
 | Find sources | `searxng_web_search` |
 | Refine an incomplete query | `searxng_search_suggestions` |
 | Check available engines/categories | `searxng_instance_info` |
+| Find pages matching an image URL | `reverse_image_search` |
 | Read a selected source | `web_url_read` |
 
 ## First search and source read
@@ -79,6 +80,12 @@ by SearXNG. `URL:` remains the source page. Full JSON preserves `img_src`,
 must be available on the configured instance. The normal `safesearch` argument
 and `SEARXNG_DEFAULT_SAFESEARCH` also apply to image searches.
 
+## reverse_image_search
+
+Supply a public HTTP(S) image URL as `image_url`. SearXNG sends the URL to the selected engines, including any query parameters. Choose an image you can share publicly. The tool defaults to TinEye and checks enabled engines through SearXNG configuration discovery. To use a different reverse-image engine, pass its configured name in `engines`. With multiple engines, replicas advertising any requested engine are eligible. Replicas with unavailable configuration are tried in configured order. Ordinary text-search engines can return pages about the URL instead of image matches.
+
+The full schema accepts the web-search filters, result limits, pagination, and `response_format`. JSON includes `image_url`, `results`, and any validation warnings. Formatted text includes available source-page, image, and thumbnail URLs. Lite advertises only `image_url`; explicitly supplied search filters are honored. For images matching a text description, use `searxng_web_search` with `categories: "images"`.
+
 ## searxng_search_suggestions
   - Get autocomplete suggestions for refining search queries
   - Inputs:
@@ -112,7 +119,7 @@ and `SEARXNG_DEFAULT_SAFESEARCH` also apply to image searches.
     - `url` (string): The URL to fetch and process
     - `startChar` (number, optional): Starting character position for content extraction (default: 0)
     - `maxLength` (number, optional): Maximum number of characters to return
-    - `section` (string, optional): Extract content under a specific heading (searches for heading text)
+    - `section` (string, optional): Extract content under a heading by case-insensitive text match. Use visible punctuation such as `depends_on` even when Markdown escapes it.
     - `paragraphRange` (string, optional): Return specific paragraph ranges (e.g., '1-5', '3', '10-')
     - `readHeadings` (boolean, optional): Return only a list of headings instead of full content
 

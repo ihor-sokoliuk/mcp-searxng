@@ -191,7 +191,7 @@ async function assertModernStdioSurface(): Promise<void> {
   ], 'http://127.0.0.1:1', 15_000);
 
   assert.deepEqual(responses[1]?.result?.supportedVersions, ['2026-07-28']);
-  assert.equal(responses[2]?.result?.tools?.length, 4);
+  assert.equal(responses[2]?.result?.tools?.length, 5);
   assert.equal(responses[3]?.result?.resources?.length, 2);
   assert.equal(responses[4]?.result?.contents?.length, 1);
   for (const id of [5, 6, 7, 8]) assert.ok(responses[id]?.result, JSON.stringify(responses));
@@ -211,7 +211,7 @@ async function assertLegacyStdioSurface(): Promise<void> {
   ], 'http://127.0.0.1:1', 15_000);
 
   assert.ok(responses[1]?.result?.serverInfo, JSON.stringify(responses));
-  assert.equal(responses[2]?.result?.tools?.length, 4);
+  assert.equal(responses[2]?.result?.tools?.length, 5);
   assert.equal(responses[3]?.result?.resources?.length, 2);
   assert.equal(responses[4]?.result?.contents?.length, 1);
   assert.equal(responses[5]?.result?.contents?.length, 1);
@@ -290,7 +290,7 @@ async function runTests() {
       const rejection = await client.callTool({ name: 'searxng_web_search', arguments: { query: 'must-not-run' } });
       assert.equal(rejection.isError, true);
       assert.equal((rejection.content[0] as { text: string }).text, 'Server busy. Retry later with backoff.');
-      assert.equal((await client.listTools()).tools.length, 4);
+      assert.equal((await client.listTools()).tools.length, 5);
       assert.equal((await client.listResources()).resources.length, 2);
       assert.equal((await client.readResource({ uri: 'help://usage-guide' })).contents.length, 1);
       await client.setLoggingLevel('debug');

@@ -578,7 +578,7 @@ function makeRateLimiters() {
 
   const initLimiter = rateLimit({
     windowMs,
-    max: parseRateLimitEnv("MCP_RATE_INIT_MAX", 20),
+    limit: parseRateLimitEnv("MCP_RATE_INIT_MAX", 20),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -590,7 +590,7 @@ function makeRateLimiters() {
 
   const sessionLimiter = rateLimit({
     windowMs,
-    max: parseRateLimitEnv("MCP_RATE_SESSION_MAX", 300),
+    limit: parseRateLimitEnv("MCP_RATE_SESSION_MAX", 300),
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -602,7 +602,7 @@ function makeRateLimiters() {
 
   const healthLimiter = rateLimit({
     windowMs: 60000,
-    max: 60,
+    limit: 60,
     standardHeaders: true,
     legacyHeaders: false,
   });
@@ -961,9 +961,6 @@ export async function createHttpServer(
         enableJsonResponse: false,
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: reservation.activate,
-        enableDnsRebindingProtection: security.enableDnsRebindingProtection,
-        allowedHosts: security.allowedHosts,
-        allowedOrigins: security.allowedOrigins,
       });
       resources.transport = transport;
       reservation.session = {
@@ -1290,9 +1287,6 @@ export async function createHttpServer(
         mcpServer = createMcpServer();
         transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
-          enableDnsRebindingProtection: security.enableDnsRebindingProtection,
-          allowedHosts: security.allowedHosts,
-          allowedOrigins: security.allowedOrigins,
         });
         if (Date.now() >= requestDeadline) {
           handleStatelessTimeout();
