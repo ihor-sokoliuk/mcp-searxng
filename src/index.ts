@@ -254,6 +254,8 @@ async function executeWebSearch(mcpServer: McpServer, args: unknown): Promise<To
     format,
     args.result_detail,
     args.pages,
+    args.include_domains,
+    args.exclude_domains,
   );
   const result = textToolResult(text);
   result.structuredContent = format === "json" ? { format, data: JSON.parse(text) } : { format, text };
