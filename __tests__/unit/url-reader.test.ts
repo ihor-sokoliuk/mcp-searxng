@@ -1691,6 +1691,35 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('HTML conversion keeps table cells, links and captions without exposing page chrome', async () => {
+    urlCache.clear();
+    const { url, close } = await startTestServer({
+      body: '<html><head><title>Hidden title</title></head><body><style>Hidden style</style>' +
+        '<h1>Report</h1><script>Hidden script</script><p>Use&nbsp;<s>old</s> ~ new</p>' +
+        '<table><caption>Prices</caption><tr><td>Name</td><td>Cost</td></tr>' +
+        '<tr><td><a href="/a">A</a></td><td>1 | 2</td></tr>' +
+        '<tr><td></td><td><code>x_y</code></td></tr></table></body></html>',
+    });
+    try {
+      const server = createMockServer() as any;
+      const page = await fetchAndConvertToMarkdown(server, url);
+      assert.equal(page, [
+        '# Report', '', 'Use ~~old~~ \\~ new', '', 'Prices', '',
+        '| Name | Cost |', '| - | - |', '| [A](/a) | 1 \\| 2 |', '|  | `x_y` |',
+      ].join('\n'));
+      const window = JSON.parse(await fetchAndConvertToMarkdown(server, url, 10000, {
+        responseFormat: 'json', startChar: 2, maxLength: 6,
+      }));
+      assert.equal(window.markdown, 'Report');
+      assert.equal(window.total_length, page.length);
+      assert.equal(window.returned_length, 6);
+      assert.equal(window.truncated, true);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('HTML without Content-Type still uses HTML to Markdown conversion', async () => {
     const mockServer = createMockServer();
     urlCache.clear();

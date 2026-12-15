@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { MIMEType } from "node:util";
 import { assertSafeOutput } from "./credential-output.js";
-import { NodeHtmlMarkdown } from "node-html-markdown";
+import { htmlToMarkdown } from "./html-to-markdown.js";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
 import { createProxyAgent, createUrlReaderAgent, ProxyType } from "./proxy.js";
 import { logMessage } from "./logging.js";
@@ -958,7 +958,7 @@ function convertText(text: string, type: ContentTypeClassification, url: string)
   assertSafeOutput(text);
   if (type.kind === "json") return renderJsonMarkdown(text);
   if (type.kind === "text") return renderFencedMarkdown(type.language, text);
-  try { return NodeHtmlMarkdown.translate(text); }
+  try { return htmlToMarkdown(text); }
   catch { throw createConversionError(url); }
 }
 
