@@ -121,6 +121,14 @@ request receives HTTP 404 for the terminated session. Modern HTTP requests and
 the `MCP_HTTP_STATELESS=true` legacy mode are sessionless; see
 [HTTP transport configuration](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/CONFIGURATION.md#http-transport).
 
+## Metadata caching
+
+For MCP 2026-07-28, server discovery, resource and template lists, and the
+static usage guide allow public caching for five minutes (`ttlMs: 300000`).
+Configuration reads and the tool list use private scope with `ttlMs: 0`.
+Clients should fetch these again to pick up configuration or changes between
+Lite and full tool schemas. Legacy responses keep their existing shape.
+
 ## Tools
 
 | Tool | Use it to |
