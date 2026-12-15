@@ -213,17 +213,25 @@ async function createModernHttpHarness() {
 
 type ModernHttpHarness = Awaited<ReturnType<typeof createModernHttpHarness>>;
 
+function assertMetadataHint(result: { ttlMs: number; cacheScope: string }, shared: boolean): void {
+  assert.equal(result.ttlMs, shared ? 300_000 : 0);
+  assert.equal(result.cacheScope, shared ? 'public' : 'private');
+}
+
 async function assertModernDiscoveryAndResources({ envelope, modernPost }: ModernHttpHarness): Promise<void> {
   const discovery = await modernPost({
     jsonrpc: '2.0', id: 1, method: 'server/discover', params: { _meta: envelope },
   }, 'server/discover');
   assert.equal(discovery.status, 200);
   assert.deepEqual(discovery.body.result.supportedVersions, ['2026-07-28']);
+  assertMetadataHint(discovery.body.result, true);
 
   const tools = await modernPost({
     jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: envelope },
   }, 'tools/list');
   assert.equal(tools.status, 200);
+  assertMetadataHint(tools.body.result, false);
+  assert.ok(tools.body.result.tools[0].inputSchema.properties.engines);
   assert.deepEqual(tools.body.result.tools.map((tool: { name: string }) => tool.name), [
     'searxng_web_search', 'searxng_search_suggestions', 'searxng_instance_info', 'web_url_read', 'reverse_image_search',
   ]);
@@ -232,6 +240,7 @@ async function assertModernDiscoveryAndResources({ envelope, modernPost }: Moder
     jsonrpc: '2.0', id: 3, method: 'resources/list', params: { _meta: envelope },
   }, 'resources/list', undefined, 'ignored-legacy-session');
   assert.equal(resources.status, 200);
+  assertMetadataHint(resources.body.result, true);
   assert.equal(resources.headers['mcp-session-id'], undefined);
   assert.deepEqual(resources.body.result.resources.map((resource: { uri: string }) => resource.uri), [
     'config://server-config', 'help://usage-guide',
@@ -244,6 +253,20 @@ async function assertModernDiscoveryAndResources({ envelope, modernPost }: Moder
   assert.equal(help.status, 200);
   assert.equal(help.body.result.contents[0].uri, 'help://usage-guide');
   assert.equal(help.body.result.resultType, 'complete');
+  assertMetadataHint(help.body.result, true);
+
+  const config = await modernPost({
+    jsonrpc: '2.0', id: 9, method: 'resources/read',
+    params: { _meta: envelope, uri: 'config://server-config' },
+  }, 'resources/read', 'config://server-config');
+  assert.equal(config.status, 200);
+  assertMetadataHint(config.body.result, false);
+
+  const templates = await modernPost({
+    jsonrpc: '2.0', id: 10, method: 'resources/templates/list', params: { _meta: envelope },
+  }, 'resources/templates/list');
+  assert.equal(templates.status, 200);
+  assertMetadataHint(templates.body.result, true);
 }
 
 async function assertModernRequestLogs({ envelope, modernPost }: ModernHttpHarness): Promise<void> {
@@ -298,7 +321,7 @@ async function assertModernHttpSurface(): Promise<void> {
   } finally {
     envManager.restore();
   }
-  assert.deepEqual(harness.factoryEras, [true, true, true, true, true, true, true, true]);
+  assert.deepEqual(harness.factoryEras, Array(10).fill(true));
 }
 
 async function assertLifecycleEvents(action: () => Promise<void>, expected: Record<string, number>): Promise<void> {
@@ -1858,6 +1881,11 @@ async function runTests() {
     ] } }));
     try {
       const { envelope, modernPost } = await createModernHttpHarness();
+      const catalog = await modernPost({
+        jsonrpc: '2.0', id: 3, method: 'tools/list', params: { _meta: envelope },
+      }, 'tools/list');
+      assertMetadataHint(catalog.body.result, false);
+      assert.deepEqual(Object.keys(catalog.body.result.tools[0].inputSchema.properties), ['query']);
       const search = await modernPost({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
         _meta: envelope, name: 'searxng_web_search', arguments: {
           query: 'modern-lite-explicit-options', response_format: 'json', result_detail: 'compact', num_results: 1,
@@ -2008,7 +2036,7 @@ async function runTests() {
   }, results);
 
   await testFunction(
-    'modern HTTP requests compose the official handler and retain the four-tool surface',
+    'modern HTTP requests preserve tool order, cache hints and request-scoped logging',
     assertModernHttpSurface,
     results,
   );

@@ -398,6 +398,10 @@ function registerMcpTools(mcpServer: McpServer, modern: boolean, callTool: CallT
   });
 }
 
+// Only metadata that is identical for all users and tool modes can be shared.
+const sharedMetadata = { ttlMs: 300_000, cacheScope: "public" } as const;
+const privateMetadata = { ttlMs: 0, cacheScope: "private" } as const;
+
 function registerMcpResources(mcpServer: McpServer, modern: boolean): void {
   const readConfigResource: ReadResourceCallback = async (uri, context) => {
     const callback = async () => {
@@ -410,7 +414,11 @@ function registerMcpResources(mcpServer: McpServer, modern: boolean): void {
   const readHelpResource: ReadResourceCallback = async (uri, context) => {
     const callback = async () => {
       logMessage(mcpServer, "debug", `Handling read_resource request for: ${uri.href}`);
-      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: createHelpResource() }] };
+      // Our explicit resources/read handler calls this callback directly.
+      return {
+        ...(modern ? sharedMetadata : {}),
+        contents: [{ uri: uri.href, mimeType: "text/markdown", text: createHelpResource() }],
+      };
     };
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- required compatibility log bridge
     return modern ? runWithModernLog(context.mcpReq.log, callback) : callback();
@@ -476,6 +484,14 @@ export function createMcpServer(admissionController: ToolAdmissionController, mo
       version: packageVersion,
     },
     {
+      cacheHints: {
+        "server/discover": sharedMetadata,
+        "resources/list": sharedMetadata,
+        "resources/templates/list": sharedMetadata,
+        "resources/read": privateMetadata,
+        // Lite and full schemas share an endpoint and can change between deployments.
+        "tools/list": privateMetadata,
+      },
       capabilities: {
         logging: {},
         resources: {},

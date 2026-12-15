@@ -1865,6 +1865,23 @@ async function runTests() {
 
   // ── resources/list ───────────────────────────────────────────────────────────
 
+  await testFunction('legacy discovery and resource results omit modern cache hints', async () => {
+    const { client } = await connect();
+    try {
+      const replies = [
+        await client.listTools(), await client.listResources(), await client.listResourceTemplates(),
+        await client.readResource({ uri: 'help://usage-guide' }),
+        await client.readResource({ uri: 'config://server-config' }),
+      ];
+      for (const reply of replies) {
+        assert.ok(!('ttlMs' in reply));
+        assert.ok(!('cacheScope' in reply));
+      }
+    } finally {
+      await client.close();
+    }
+  }, results);
+
   await testFunction('resources/list returns config and help resources', async () => {
     const { client } = await connect();
 
