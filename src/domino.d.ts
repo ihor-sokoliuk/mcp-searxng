@@ -1,4 +1,5 @@
-// The scoped package ships declarations for the unscoped "domino" module.
+/// <reference types="@mixmark-io/domino" />
+// The scoped package declares its API under the unscoped module name.
 declare module "@mixmark-io/domino" {
-  export function createDocument(source: string): Document;
+  export { createDocument } from "domino";
 }
