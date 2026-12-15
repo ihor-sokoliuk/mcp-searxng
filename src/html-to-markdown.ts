@@ -54,10 +54,13 @@ export function htmlToMarkdown(source: string): string {
   const doc = createDocument(source);
   // Fenced code uses textContent directly, so exclude non-content before conversion.
   for (const ignored of Array.from(doc.body.querySelectorAll("title, script, style"))) ignored.remove();
+  // Preserve explicit breaks before reading textContent, which omits br elements.
+  for (const br of Array.from(doc.body.querySelectorAll("pre br"))) br.replaceWith("\n");
   // Turndown fences only pre elements whose first child is code.
   for (const pre of Array.from(doc.body.querySelectorAll("pre"))) {
-    if (pre.childNodes.length === 1 && pre.firstChild?.nodeName === "CODE") continue;
-    const code = doc.createElement("code");
+    const inner = pre.firstElementChild;
+    const code = inner?.nodeName === "CODE" ? inner : doc.createElement("code");
+    if (pre.childNodes.length === 1 && code === pre.firstChild) continue;
     code.textContent = pre.textContent;
     pre.textContent = "";
     pre.appendChild(code);

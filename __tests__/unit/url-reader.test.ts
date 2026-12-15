@@ -1724,8 +1724,8 @@ async function runTests() {
   await testFunction('preformatted text stays literal and table headers span the data columns', async () => {
     urlCache.clear();
     const { url, close } = await startTestServer({
-      body: '<h1>Start</h1><pre><script>Hidden</script>some_value\n# not a heading</pre>' +
-        '<pre><code class="language-ts">const a_b = 1;</code></pre>' +
+      body: '<h1>Start</h1><pre><script>Hidden</script>some_value<br># not a heading</pre>' +
+        '<pre><code class="language-ts">const a_b = 1;</code>\n</pre>' +
         '<table><tr><th colspan="2">Name</th></tr><tr><td>A</td><td>B</td></tr></table>' +
         '<p>\x5c~text~</p><h2>End</h2>',
     });
