@@ -1,3 +1,4 @@
+import { createDocument } from "@mixmark-io/domino";
 import TurndownService from "turndown";
 
 class MarkdownConverter extends TurndownService {
@@ -13,7 +14,7 @@ const converter = new MarkdownConverter({
   codeBlockStyle: "fenced",
   hr: "---",
 });
-converter.remove(["head", "title", "script", "style"]);
+converter.remove(["title", "script", "style"]);
 converter.addRule("strike", {
   filter: node => ["DEL", "S", "STRIKE"].includes(node.nodeName),
   replacement: content => `~~${content}~~`,
@@ -42,6 +43,8 @@ converter.addRule("table", {
   },
 });
 
-export function htmlToMarkdown(html: string): string {
-  return converter.turndown(html);
+export function htmlToMarkdown(source: string): string {
+  // Parse a document without a browser window and convert only the page body.
+  const { body } = createDocument(source);
+  return body ? converter.turndown(body) : "";
 }
