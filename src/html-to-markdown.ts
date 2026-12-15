@@ -33,7 +33,9 @@ converter.addRule("row", {
 converter.addRule("table", {
   filter: "table",
   replacement(content, node) {
-    const widths = Array.from((node as HTMLTableElement).rows, row => row.cells.length);
+    const widths = Array.from(node.querySelectorAll("tr"))
+      .filter(row => row.closest("table") === node)
+      .map(row => row.children.length);
     const first = widths.at(0);
     if (!first) return content;
     // A spanning title may have fewer cells than the data. Bound the width by
