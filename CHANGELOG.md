@@ -5,9 +5,23 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
-### Added
+## [2.14.0] - 2026-12-15
 
-- **Domain filters for web search:** `searxng_web_search` accepts optional comma-separated `include_domains` and `exclude_domains`. Results are matched by URL host, including subdomains, after SearXNG returns them and before `min_score` and `num_results` apply; exclusions win over a broader inclusion. Invalid entries such as URLs with a scheme or path are rejected with a clear error. Both filters are part of the search cache key. `reverse_image_search` inherits the same filters for its matching pages.
+### Search and URL reading
+
+- Limit web search and reverse-image matches with `include_domains` and `exclude_domains`. A domain also matches its subdomains. Exclusions take precedence. Supply hostnames without a scheme or path. Both filters affect the cache key and run before score and result limits. Thanks to @Rutvij97 for [#359](https://github.com/ihor-sokoliuk/mcp-searxng/pull/359).
+- Pass `response_format: "json"` to `web_url_read` for Markdown with the URL, selection mode, lengths and a continuation hint when more text is available. Existing calls still return Markdown. [#402](https://github.com/ihor-sokoliuk/mcp-searxng/pull/402)
+- HTML reads now use Turndown. Preformatted text gets code fences so heading-like lines stay out of section lists. List indentation, table padding and whitespace around code blocks can change. Captions that begin with a pipe or follow the table rows may appear as part of the table. Restart pagination from the beginning of a page after upgrading if you saved character offsets. [#405](https://github.com/ihor-sokoliuk/mcp-searxng/pull/405)
+
+### MCP and HTTP
+
+- Modern MCP clients can cache server discovery, resource and template lists, and the static usage guide for five minutes. Configuration and tool lists stay private with a zero lifetime so clients can pick up Lite and full mode changes. [#403](https://github.com/ihor-sokoliuk/mcp-searxng/pull/403)
+- HTTP rate limiters use the supported limit option. The HTTP layer continues to validate origins and hosts after removal of deprecated duplicate transport options. [#393](https://github.com/ihor-sokoliuk/mcp-searxng/pull/393)
+
+### Dependencies and tooling
+
+- Updated the MCP SDK to 2.5.0, refreshed HTTP and HTML dependencies, and updated TypeScript ESLint, development tools and CodeQL actions. Node.js 22 remains the minimum supported runtime. [#394](https://github.com/ihor-sokoliuk/mcp-searxng/pull/394) and [#401](https://github.com/ihor-sokoliuk/mcp-searxng/pull/401)
+- The packed consumer checks the MCP SDK versions against the project manifest. [#404](https://github.com/ihor-sokoliuk/mcp-searxng/pull/404)
 
 ## [2.13.0] - 2026-12-08
 
