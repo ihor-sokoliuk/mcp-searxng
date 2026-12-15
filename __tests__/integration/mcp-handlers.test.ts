@@ -132,13 +132,14 @@ const FULL_TOOL_STRUCTURAL_SNAPSHOTS = [
     response_format: { type: 'string', minimum: undefined, maximum: undefined, enum: ['text', 'json'], default: undefined },
     result_detail: { type: 'string', minimum: undefined, maximum: undefined, enum: ['compact', 'full'], default: undefined },
   } },
-  { name: 'web_url_read', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['url'], propertyOrder: ['url', 'startChar', 'maxLength', 'section', 'paragraphRange', 'readHeadings'], properties: {
+  { name: 'web_url_read', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['url'], propertyOrder: ['url', 'startChar', 'maxLength', 'section', 'paragraphRange', 'readHeadings', 'response_format'], properties: {
     url: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     startChar: { type: 'number', minimum: 0, maximum: undefined, enum: undefined, default: undefined },
     maxLength: { type: 'number', minimum: 1, maximum: undefined, enum: undefined, default: undefined },
     section: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     paragraphRange: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     readHeadings: { type: 'boolean', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
+    response_format: { type: 'string', minimum: undefined, maximum: undefined, enum: ['markdown', 'json'], default: undefined },
   } },
   { name: 'searxng_search_suggestions', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['query'], propertyOrder: ['query', 'language'], properties: {
     query: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
@@ -788,6 +789,8 @@ async function runTests() {
         const text = (read.content as Array<{ text: string }>)[0].text;
         assert.ok(text.includes('abcde'));
         assert.ok(!text.includes('abcdef'));
+        const page = await client.callTool({ name: 'web_url_read', arguments: { url, maxLength: 5, response_format: 'json' } });
+        assert.equal(JSON.parse((page.content as Array<{ text: string }>)[0].text).markdown, text);
       });
     } finally {
       fetchMocker.restore();
@@ -1491,6 +1494,59 @@ async function runTests() {
     });
 
     await client.close();
+  }, results);
+
+  await testFunction('URL read JSON describes the selected text on fresh and cached reads', async () => {
+    const { client } = await connect();
+    try {
+      const tool = (await client.listTools()).tools.find(t => t.name === 'web_url_read');
+      assert.match(tool?.description ?? '', /response_format.*total_length.*returned_length.*truncated.*hint/);
+      await withPrivateUrlReadsAllowed(async () => {
+        await withLocalHtmlServer(HTML_RESPONSE, async (url) => {
+          const read = async (args: Record<string, unknown>) => {
+            const output = await client.callTool({ name: 'web_url_read', arguments: { url, ...args } });
+            assert.ok(!output.isError);
+            return (output.content as Array<{ text: string }>)[0].text;
+          };
+          const json = async (args: Record<string, unknown>) =>
+            JSON.parse(await read({ ...args, response_format: 'json' }));
+          const full = await json({});
+          const plain = await read({});
+          assert.equal(await read({ response_format: 'markdown' }), plain);
+          assert.deepEqual(full, {
+            url: new URL(url).href, mode: 'full', markdown: plain, total_length: plain.length,
+            returned_length: plain.length, truncated: false,
+          });
+          const headings = await json({ readHeadings: true });
+          assert.equal(headings.mode, 'headings');
+          assert.equal(headings.markdown, '# Hello');
+          assert.equal(headings.total_length, headings.markdown.length);
+          assert.equal((await json({ section: 'Hello' })).mode, 'section');
+          const paragraph = await json({ paragraphRange: '2' });
+          assert.equal(paragraph.mode, 'range');
+          assert.equal(paragraph.markdown, 'World');
+          assert.equal(paragraph.total_length, 5);
+          const window = await json({ startChar: 1, maxLength: 4 });
+          assert.equal(window.mode, 'range');
+          assert.equal(window.markdown, plain.slice(1, 5));
+          assert.equal(window.total_length, plain.length);
+          assert.equal(window.returned_length, 4);
+          assert.equal(window.truncated, true);
+          assert.match(window.hint, /startChar=5\b/);
+          const last = await json({ startChar: 5 });
+          assert.equal(last.markdown, plain.slice(5));
+          assert.equal(last.truncated, false);
+          assert.ok(!('hint' in last));
+          for (const args of [{ section: 'missing' }, { paragraphRange: '999' }]) {
+            assert.equal(await read({ ...args, response_format: 'json' }), await read(args));
+          }
+          const invalid = await client.callTool({ name: 'web_url_read', arguments: { url, response_format: 'text' } });
+          assert.equal(invalid.isError, true);
+        });
+      });
+    } finally {
+      await client.close();
+    }
   }, results);
 
   await testFunction('tools/call web_url_read with pagination options succeeds', async () => {

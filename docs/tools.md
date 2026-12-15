@@ -122,6 +122,9 @@ The full schema accepts the web-search filters, result limits, pagination, and `
     - `section` (string, optional): Extract content under a heading by case-insensitive text match. Use visible punctuation such as `depends_on` even when Markdown escapes it.
     - `paragraphRange` (string, optional): Return specific paragraph ranges (e.g., '1-5', '3', '10-')
     - `readHeadings` (boolean, optional): Return only a list of headings instead of full content
+    - `response_format` (optional): Omit or choose `markdown` for plain Markdown. Choose `json` for text containing the normalized requested URL, mode, Markdown, lengths and continuation details. Lite mode accepts this option without advertising it.
+
+The JSON fields are `url`, `mode`, `markdown`, `total_length`, `returned_length`, `truncated` and optional `hint`. Headings take precedence. Paragraph ranges and character windows (including an operator default) use `range` mode. Otherwise the mode is `section` or `full`. Lengths count UTF-16 code units after selecting headings, section or paragraphs. Only a remaining suffix sets `truncated`. Keep the same filters and use the next `startChar` in the hint. Unreadable content and missing selections keep their plain explanations.
 
 ## Defaults, limits and evidence
 

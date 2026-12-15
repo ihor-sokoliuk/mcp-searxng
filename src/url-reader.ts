@@ -35,6 +35,7 @@ interface PaginationOptions {
   section?: string;
   paragraphRange?: string;
   readHeadings?: boolean;
+  responseFormat?: "markdown" | "json";
 }
 
 type BoundedBodyReadResult =
@@ -218,20 +219,33 @@ function extractHeadings(markdownContent: string): string {
   const levels = getHeadingLevels(lines);
   const headings = lines.filter((_, i) => levels[i] > 0);
 
-  if (headings.length === 0) {
-    return "No headings found in the content.";
-  }
-
   return headings.join('\n');
 }
 
-function applyPaginationOptions(markdownContent: string, options: PaginationOptions): string {
-  let result = markdownContent;
+type ReadMode = "full" | "headings" | "section" | "range";
 
-  // Apply heading extraction first if requested
+function formatSelection(url: string, mode: ReadMode, selected: string, options: PaginationOptions): string {
+  const { startChar, maxLength } = options;
+  const markdown = mode === "headings" ? selected : applyCharacterPagination(selected, startChar, maxLength);
+  if (options.responseFormat !== "json") return markdown;
+
+  const next = mode === "headings" ? selected.length : Math.trunc(startChar ?? 0) + markdown.length;
+  const truncated = next < selected.length;
+  return JSON.stringify({
+    url, mode, markdown,
+    total_length: selected.length,
+    returned_length: markdown.length,
+    truncated,
+    hint: truncated ? `Repeat with startChar=${next} and the same selection.` : undefined,
+  });
+}
+
+function applyPaginationOptions(url: string, markdownContent: string, options: PaginationOptions): string {
   if (options.readHeadings) {
-    return extractHeadings(result);
+    const headings = extractHeadings(markdownContent);
+    return headings ? formatSelection(url, "headings", headings, options) : "No headings found in the content.";
   }
+  let result = markdownContent;
 
   // Apply section extraction
   if (options.section) {
@@ -249,12 +263,9 @@ function applyPaginationOptions(markdownContent: string, options: PaginationOpti
     }
   }
 
-  // Apply character-based pagination last
-  if (options.startChar !== undefined || options.maxLength !== undefined) {
-    result = applyCharacterPagination(result, options.startChar, options.maxLength);
-  }
-
-  return result;
+  const mode = options.paragraphRange || options.startChar !== undefined || options.maxLength !== undefined
+    ? "range" : options.section ? "section" : "full";
+  return formatSelection(url, mode, result, options);
 }
 
 export async function checkContentLength(
@@ -679,7 +690,7 @@ export async function fetchAndConvertToMarkdown(
     if (cachedEntry) {
       assertSafeOutput(cachedEntry.markdownContent);
       logMessage(mcpServer, "info", `Using cached content for URL: ${url}`);
-      const result = applyPaginationOptions(cachedEntry.markdownContent, paginationOptions);
+      const result = applyPaginationOptions(parsedUrl.href, cachedEntry.markdownContent, paginationOptions);
       const duration = Date.now() - startTime;
       logMessage(mcpServer, "info", `Processed cached URL: ${url} (${result.length} chars in ${duration}ms)`);
       return result;
@@ -962,7 +973,7 @@ async function completeConversion(attempt: ReadAttempt, converted: ConvertedCont
   attempt.signal?.throwIfAborted();
   assertSafeOutput(converted.text);
   if (attempt.options.shouldCacheResult) urlCache.set(attempt.options.cacheKey, converted.text);
-  const result = applyPaginationOptions(converted.text, attempt.paginationOptions);
+  const result = applyPaginationOptions(attempt.url, converted.text, attempt.paginationOptions);
   logMessage(attempt.mcpServer, "info", `Successfully fetched and converted URL: ${attempt.url} (${result.length} chars in ${Date.now() - attempt.started}ms)`);
   return result;
 }
