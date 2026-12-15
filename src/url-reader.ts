@@ -240,6 +240,11 @@ function formatSelection(url: string, mode: ReadMode, selected: string, options:
   });
 }
 
+function selectionMode(options: PaginationOptions): ReadMode {
+  if (options.paragraphRange || options.startChar !== undefined || options.maxLength !== undefined) return "range";
+  return options.section ? "section" : "full";
+}
+
 function applyPaginationOptions(url: string, markdownContent: string, options: PaginationOptions): string {
   if (options.readHeadings) {
     const headings = extractHeadings(markdownContent);
@@ -263,9 +268,7 @@ function applyPaginationOptions(url: string, markdownContent: string, options: P
     }
   }
 
-  const mode = options.paragraphRange || options.startChar !== undefined || options.maxLength !== undefined
-    ? "range" : options.section ? "section" : "full";
-  return formatSelection(url, mode, result, options);
+  return formatSelection(url, selectionMode(options), result, options);
 }
 
 export async function checkContentLength(
