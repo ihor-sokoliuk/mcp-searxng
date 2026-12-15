@@ -23,6 +23,10 @@ converter.addRule("strike", {
   replacement: content => `~~${content}~~`,
 });
 
+function countCells(row: Element): number {
+  return Array.from(row.children).filter(child => child.nodeName === "TD" || child.nodeName === "TH").length;
+}
+
 // Use the first row as the header even for HTML tables made entirely of td cells.
 converter.addRule("cell", {
   filter: ["th", "td"],
@@ -37,7 +41,7 @@ converter.addRule("table", {
   replacement(content, node) {
     const widths = Array.from(node.querySelectorAll("tr"))
       .filter(row => row.closest("table") === node)
-      .map(row => row.children.length);
+      .map(countCells);
     const first = widths.find(width => width > 0);
     if (!first) return content;
     // A spanning title may have fewer cells than the data. Bound the width by
@@ -57,7 +61,10 @@ export function htmlToMarkdown(source: string): string {
   // Parse a document without a browser window and convert only the page body.
   const doc = createDocument(source);
   // Fenced code uses textContent directly, so exclude non-content before conversion.
-  for (const ignored of Array.from(doc.body.querySelectorAll("title, script, style"))) ignored.remove();
+  for (const ignored of Array.from(doc.body.querySelectorAll("script, style"))) ignored.remove();
+  for (const title of Array.from(doc.body.querySelectorAll("title"))) {
+    if (!title.closest("svg")) title.remove();
+  }
   // Preserve explicit breaks before reading textContent, which omits br elements.
   for (const br of Array.from(doc.body.querySelectorAll("pre br"))) br.replaceWith("\n");
   // Turndown fences only pre elements whose first child is code.
