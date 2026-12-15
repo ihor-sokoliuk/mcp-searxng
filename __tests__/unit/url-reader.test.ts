@@ -1726,14 +1726,15 @@ async function runTests() {
     const { url, close } = await startTestServer({
       body: '<h1>Start</h1><pre><script>Hidden</script>some_value<br># not a heading</pre>' +
         '<pre><code class="language-ts">const a_b = 1;</code>\n</pre>' +
-        '<table><tr><th colspan="2">Name</th></tr><tr><td>A</td><td>B</td></tr></table>' +
-        '<p>\x5c~text~</p><h2>End</h2>',
+        '<table><tr></tr><tr><th colspan="2">Name</th></tr><tr><td>A</td><td>B</td></tr></table>' +
+        '<p>\x5c~text~</p><p>&nbsp;&nbsp;# prose</p><h2>End</h2>',
     });
     try {
       const server = createMockServer() as any;
       const page = await fetchAndConvertToMarkdown(server, url);
       assert.ok(page.includes('```\nsome_value\n# not a heading\n```'));
       assert.ok(page.includes('```ts\nconst a_b = 1;\n```'));
+      assert.ok(page.includes(' \\# prose'));
       assert.ok(page.includes('| Name |  |\n| - | - |\n| A | B |'));
       assert.ok(page.includes('\\'.repeat(3) + '~text\\~'));
       assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { readHeadings: true }), '# Start\n## End');
