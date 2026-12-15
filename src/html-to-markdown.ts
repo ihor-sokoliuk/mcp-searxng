@@ -5,8 +5,10 @@ class MarkdownConverter extends TurndownService {
   override escape(text: string): string {
     // Normalize prose only. Code spans and blocks retain their original whitespace.
     // Turndown already escapes the first tilde of a leading fence.
-    const prose = super.escape(text.replaceAll("\u00a0", " "));
-    return prose.replace(/^\x5c~~~/, "~~~").replaceAll("~", "\\~");
+    const normalized = text.replace(/[ \u00a0]+/g, " ");
+    const prefix = normalized.startsWith(" ") ? " " : "";
+    const prose = super.escape(normalized.slice(prefix.length));
+    return prefix + prose.replace(/^\x5c~~~/, "~~~").replaceAll("~", "\\~");
   }
 }
 
@@ -36,7 +38,7 @@ converter.addRule("table", {
     const widths = Array.from(node.querySelectorAll("tr"))
       .filter(row => row.closest("table") === node)
       .map(row => row.children.length);
-    const first = widths.at(0);
+    const first = widths.find(width => width > 0);
     if (!first) return content;
     // A spanning title may have fewer cells than the data. Bound the width by
     // actual cells, never by an arbitrary colspan attribute.
