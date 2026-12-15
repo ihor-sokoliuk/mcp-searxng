@@ -1695,7 +1695,7 @@ async function runTests() {
     urlCache.clear();
     const { url, close } = await startTestServer({
       body: '<html><head><title>Hidden title</title></head><body><style>Hidden style</style>' +
-        '<h1>Report</h1><script>Hidden script</script><p>Use&nbsp;<s>old</s> ~ new</p>' +
+        '<h1>Report</h1><script>Hidden script</script><p>Use&nbsp;<s>old</s> ~ new</p><svg><title>Costs</title></svg>' +
         '<table><caption>Prices</caption><tr><td>Name</td><td>Cost</td></tr>' +
         '<tr><td><a href="/a">A</a></td><td>1 | 2</td></tr>' +
         '<tr><td></td><td><code>x_y</code></td></tr></table></body></html>',
@@ -1704,7 +1704,7 @@ async function runTests() {
       const server = createMockServer() as any;
       const page = await fetchAndConvertToMarkdown(server, url);
       assert.equal(page, [
-        '# Report', '', 'Use ~~old~~ \\~ new', '', 'Prices', '',
+        '# Report', '', 'Use ~~old~~ \\~ new', '', 'Costs', '', 'Prices', '',
         '| Name | Cost |', '| - | - |', '| [A](/a) | 1 \\| 2 |', '|  | `x_y` |',
       ].join('\n'));
       const window = JSON.parse(await fetchAndConvertToMarkdown(server, url, 10000, {
@@ -1726,7 +1726,7 @@ async function runTests() {
     const { url, close } = await startTestServer({
       body: '<h1>Start</h1><pre><script>Hidden</script>some_value<br># not a heading</pre>' +
         '<pre><code class="language-ts">const a_b = 1;</code>\n</pre>' +
-        '<table><tr></tr><tr><th colspan="2">Name</th></tr><tr><td>A</td><td>B</td></tr></table>' +
+        '<table><tr></tr><tr><input type="hidden"><th colspan="2">Name</th></tr><tr><td>A</td><td>B</td></tr></table>' +
         '<p>\x5c~text~</p><p>&nbsp;&nbsp;# prose</p><h2>End</h2>',
     });
     try {
