@@ -49,6 +49,7 @@
         "postversion": "TAG=$(node scripts/update-version.js | tail -1) && git add src/version.ts .mcp/server.json && git commit --amend --no-edit && git tag -f $TAG"
     },
     "dependencies": {
+        "@mixmark-io/domino": "2.3.0",
         "@modelcontextprotocol/core": "2.5.0",
         "@modelcontextprotocol/node": "2.1.2",
         "@modelcontextprotocol/server": "2.5.0",
