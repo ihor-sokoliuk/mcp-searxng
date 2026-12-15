@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import manifest from '../../package.json' with { type: 'json' };
 import {
   assertMcpSmokeResponses, assertArtifactMetadata, assertPublishWorkflowContract,
   assertSafeDependencyTree, assertZeroProductionAudit, runCheckedCommand,
@@ -26,10 +27,10 @@ const results = createTestResults();
 
 async function runDependencyContractTests(): Promise<void> {
   await testFunction('packed SDK contract matches the project runtime pins', () => {
-    const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    const pins = new Map(Object.entries(manifest.dependencies));
     for (const { name, version } of assertSafeDependencyTree(safeTree, installedPackage)) {
       if (name.startsWith('@modelcontextprotocol/')) {
-        assert.equal(version, manifest.dependencies[name], name);
+        assert.equal(version, pins.get(name), name);
       }
     }
   }, results);
