@@ -500,6 +500,8 @@ export const READ_URL_TOOL: Tool = {
     "(1) Full content — omit filtering params; use `startChar`/`maxLength` to paginate large pages. " +
     "(2) Section extraction — set `section` to return content under a specific heading. " +
     "(3) Headings only — set `readHeadings: true` to list all headings (mutually exclusive with other filtering params). " +
+    "Omit response_format for Markdown. Set response_format to json for MCP text containing { url, mode, markdown, total_length, returned_length, truncated, hint? }. " +
+    "Lengths count the selected text before and after character pagination. When truncated, follow hint to set the next startChar. " +
     "Returns an error string if the URL is unreachable or content cannot be extracted. " +
     "Use after `searxng_web_search` to read the full content of individual result URLs.",
   annotations: {
@@ -534,6 +536,11 @@ export const READ_URL_TOOL: Tool = {
       readHeadings: {
         type: "boolean",
         description: "Return only a list of headings instead of full content",
+      },
+      response_format: {
+        type: "string",
+        enum: ["markdown", "json"],
+        description: "Return Markdown (default) or JSON with selection and pagination details.",
       },
     },
     required: ["url"],

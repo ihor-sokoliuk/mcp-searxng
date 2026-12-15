@@ -133,6 +133,14 @@ the `MCP_HTTP_STATELESS=true` legacy mode are sessionless; see
 
 Search, suggestions, and instance information also advertise an MCP `outputSchema` and return `structuredContent` alongside their text. Suggestions expose `{ query, suggestions }`. Instance information exposes its capability report, including `available`. Web search returns `{ format: "text", text }` or `{ format: "json", data }`, according to the requested or configured response format. These shapes also apply in Lite mode and on cache hits.
 
+`web_url_read` returns Markdown by default (`response_format: "markdown"`).
+Use `response_format: "json"` to receive MCP text containing
+`{ url, mode, markdown, total_length, returned_length, truncated, hint? }`.
+The mode is `full`, `headings`, `section`, or `range` for a paragraph or character window.
+Lengths count UTF-16 code units in the selected content before and after character
+pagination. When `truncated` is true, use the next `startChar` in `hint` with the same
+selection. Errors and missing selections still return plain explanations.
+
 The [tool guide](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/tools.md) contains examples and the full parameter
 reference. The optional [research workflow](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/research-workflow.md)
 explains how to inspect sources and cite evidence.
