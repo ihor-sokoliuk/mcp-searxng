@@ -57,14 +57,7 @@ converter.addRule("table", {
   },
 });
 
-export function htmlToMarkdown(source: string): string {
-  // Parse a document without a browser window and convert only the page body.
-  const doc = createDocument(source);
-  // Fenced code uses textContent directly, so exclude non-content before conversion.
-  for (const ignored of Array.from(doc.body.querySelectorAll("script, style"))) ignored.remove();
-  for (const title of Array.from(doc.body.querySelectorAll("title"))) {
-    if (!title.closest("svg")) title.remove();
-  }
+function prepareCodeBlocks(doc: Document): void {
   // Preserve explicit breaks before reading textContent, which omits br elements.
   for (const br of Array.from(doc.body.querySelectorAll("pre br"))) br.replaceWith("\n");
   // Turndown fences only pre elements whose first child is code.
@@ -76,5 +69,16 @@ export function htmlToMarkdown(source: string): string {
     pre.textContent = "";
     pre.appendChild(code);
   }
+}
+
+export function htmlToMarkdown(source: string): string {
+  // Parse a document without a browser window and convert only the page body.
+  const doc = createDocument(source);
+  // Fenced code uses textContent directly, so exclude non-content before conversion.
+  for (const ignored of Array.from(doc.body.querySelectorAll("script, style"))) ignored.remove();
+  for (const title of Array.from(doc.body.querySelectorAll("title"))) {
+    if (!title.closest("svg")) title.remove();
+  }
+  prepareCodeBlocks(doc);
   return converter.turndown(doc.body);
 }
