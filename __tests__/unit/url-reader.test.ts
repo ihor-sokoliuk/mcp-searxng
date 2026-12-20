@@ -3305,11 +3305,11 @@ npm run build</code></pre>
     urlCache.clear();
     const prose = '<p>A long enough paragraph of the article, with commas, clauses, and words that say something.</p>'.repeat(8);
     const { url, close } = await startTestServer({
-      body: `<html><head><title>Guide</title></head><body>
-        <nav><ul><li><a href="/a">Menu entry</a></li><li><a href="/b">Other entry</a></li></ul></nav>
-        <main><article><h2>First part</h2>${prose}<pre><code class="language-ts">const a = 1;</code></pre>
-        <h2>Second part</h2>${prose}</article></main>
-        <footer><a href="/legal">Legal notice</a></footer></body></html>`,
+      body: '<html><head><title>Guide</title></head><body>' +
+        '<nav><ul><li><a href="/a">Menu entry</a></li><li><a href="/b">Other entry</a></li></ul></nav>' +
+        '<main><article><h2>First part</h2>' + prose + '<pre><code class="language-ts">const a = 1;</code></pre>' +
+        '<h2>Second part</h2>' + prose + '</article></main>' +
+        '<footer><a href="/legal">Legal notice</a></footer></body></html>',
     });
     try {
       const whole = await fetchAndConvertToMarkdown(server, url);
@@ -3346,8 +3346,9 @@ npm run build</code></pre>
   }, results);
 
   await testFunction('mainContent returns the whole page when it is too deep or too large to search', async () => {
-    const article = `<nav>Menu entry</nav><article>${'<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12)}</article>`;
-    const page = (body: string) => `<html><body>${body}</body></html>`;
+    const article = '<nav>Menu entry</nav><article>' +
+      '<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12) + '</article>';
+    const page = (body: string) => '<html><body>' + body + '</body></html>';
     assert.ok(!htmlToMarkdown(page(article), { mainContent: true }).includes('Menu entry'));
     for (const body of [
       '<div>'.repeat(300) + article + '</div>'.repeat(300),
