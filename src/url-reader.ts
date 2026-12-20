@@ -35,6 +35,7 @@ interface PaginationOptions {
   section?: string;
   paragraphRange?: string;
   readHeadings?: boolean;
+  mainContent?: boolean;
   responseFormat?: "markdown" | "json";
 }
 
@@ -684,9 +685,11 @@ export async function fetchAndConvertToMarkdown(
 
   assertUrlAllowed(parsedUrl);
   const browserSolverConfigs = resolveBrowserSolverConfigs(mcpServer);
+  // Main content and the whole page are different results. A URL cannot hold a raw newline.
+  const cacheVariant = paginationOptions.mainContent ? "\nmain" : "";
   const configuredCacheKeys = browserSolverConfigs.length > 0
-    ? browserSolverConfigs.map(({ provider }) => createBrowserSolverCacheKey(provider, url))
-    : [url];
+    ? browserSolverConfigs.map(({ provider }) => createBrowserSolverCacheKey(provider, url) + cacheVariant)
+    : [url + cacheVariant];
 
   for (const configuredCacheKey of configuredCacheKeys) {
     const cachedEntry = urlCache.get(configuredCacheKey);
@@ -750,7 +753,7 @@ export async function fetchAndConvertToMarkdown(
           { provider: config.provider, stage: renderedResponse ? "content" : "replay" });
         return await convertUrlAttempt(mcpServer, parsedUrl, timeoutMs, paginationOptions, signal, {
           browserSolverSolution: solution, renderedResponse,
-          cacheKey: createBrowserSolverCacheKey(config.provider, url),
+          cacheKey: createBrowserSolverCacheKey(config.provider, url) + cacheVariant,
           shouldCacheResult: true, skipHead: true, maxContentLengthBytes,
         });
       } catch (error) {
@@ -766,7 +769,7 @@ export async function fetchAndConvertToMarkdown(
   }
 
   return await convertUrlAttempt(mcpServer, parsedUrl, timeoutMs, paginationOptions, signal, {
-    cacheKey: url, shouldCacheResult: browserSolverConfigs.length === 0,
+    cacheKey: url + cacheVariant, shouldCacheResult: browserSolverConfigs.length === 0,
     skipHead: browserSolverConfigs.length > 0, maxContentLengthBytes,
   });
 }
@@ -954,11 +957,11 @@ async function readTextBody(attempt: ReadAttempt, response: Response): Promise<B
   }
 }
 
-function convertText(text: string, type: ContentTypeClassification, url: string): string {
+function convertText(text: string, type: ContentTypeClassification, url: string, mainContent?: boolean): string {
   assertSafeOutput(text);
   if (type.kind === "json") return renderJsonMarkdown(text);
   if (type.kind === "text") return renderFencedMarkdown(type.language, text);
-  try { return htmlToMarkdown(text); }
+  try { return htmlToMarkdown(text, { mainContent }); }
   catch { throw createConversionError(url); }
 }
 
@@ -967,7 +970,7 @@ async function convertTextResponse(attempt: ReadAttempt, response: Response, typ
   if (read.exceeded) return { kind: "message", text: createContentTooLargeMessage(read.bytesRead, attempt.options.maxContentLengthBytes) };
   if (read.hasNulInPrefix) return { kind: "message", text: createNulRejectedContentMessage(type) };
   if (!read.text.trim()) throw createContentError("Website returned empty content.", attempt.url);
-  return { kind: "markdown", text: convertText(read.text, type, attempt.url) };
+  return { kind: "markdown", text: convertText(read.text, type, attempt.url, attempt.paginationOptions.mainContent) };
 }
 
 async function completeConversion(attempt: ReadAttempt, converted: ConvertedContent): Promise<string> {

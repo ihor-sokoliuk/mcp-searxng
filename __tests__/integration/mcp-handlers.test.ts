@@ -132,13 +132,14 @@ const FULL_TOOL_STRUCTURAL_SNAPSHOTS = [
     response_format: { type: 'string', minimum: undefined, maximum: undefined, enum: ['text', 'json'], default: undefined },
     result_detail: { type: 'string', minimum: undefined, maximum: undefined, enum: ['compact', 'full'], default: undefined },
   } },
-  { name: 'web_url_read', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['url'], propertyOrder: ['url', 'startChar', 'maxLength', 'section', 'paragraphRange', 'readHeadings', 'response_format'], properties: {
+  { name: 'web_url_read', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['url'], propertyOrder: ['url', 'startChar', 'maxLength', 'section', 'paragraphRange', 'readHeadings', 'mainContent', 'response_format'], properties: {
     url: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     startChar: { type: 'number', minimum: 0, maximum: undefined, enum: undefined, default: undefined },
     maxLength: { type: 'number', minimum: 1, maximum: undefined, enum: undefined, default: undefined },
     section: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     paragraphRange: { type: 'string', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     readHeadings: { type: 'boolean', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
+    mainContent: { type: 'boolean', minimum: undefined, maximum: undefined, enum: undefined, default: undefined },
     response_format: { type: 'string', minimum: undefined, maximum: undefined, enum: ['markdown', 'json'], default: undefined },
   } },
   { name: 'searxng_search_suggestions', annotations: { readOnlyHint: true, openWorldHint: true }, required: ['query'], propertyOrder: ['query', 'language'], properties: {
