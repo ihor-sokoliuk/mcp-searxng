@@ -266,7 +266,7 @@ or parsing. PDF extraction has the additional fixed limits described above.
 
 Bind the key to one dedicated trusted origin. All paths there share the same
 trust boundary. Keyed requests reject redirects, including same-origin hops.
-The URL reader and browser solvers never receive the configured header.
+Only upstream search, configuration and autocomplete requests use the key.
 Keep keys out of client inputs. Use a long, unique key since reflected values
 are withheld from results and redacted from diagnostics.
 

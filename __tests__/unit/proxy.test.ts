@@ -9,6 +9,7 @@
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import type { McpServer } from '@modelcontextprotocol/server';
 import { createMockServer } from '../helpers/mock-server.js';
 import { fetchAndConvertToMarkdown } from '../../src/url-reader.js';
 import { performWebSearch } from '../../src/search.js';
@@ -608,7 +609,7 @@ async function runTests() {
     const origin = 'https://keyed.example.org';
     const key = 'demo+123';
     const seen = new Set<string>();
-    const server = createMockServer() as any;
+    const server = createMockServer() as unknown as McpServer;
     try {
       envManager.set('SEARXNG_URL', origin);
       envManager.set('SEARXNG_API_KEY', key);
@@ -628,7 +629,7 @@ async function runTests() {
       await performSearchSuggestions(server, 'query');
       await fetchInstanceInfo(server);
       assert.deepEqual([...seen].sort(), ['/autocompleter', '/config', '/search']);
-      assert.throws(() => assertSafeOutput(encodeURIComponent(key)), /withheld/);
+      assert.throws(() => { assertSafeOutput(encodeURIComponent(key)); }, /withheld/);
       assert.ok(!sanitizeDiagnosticText(key).includes(key));
       const service: RequestInit = {};
       applyTrustedServiceRequestConfig(service, origin);
@@ -658,13 +659,13 @@ async function runTests() {
         assert.throws(getUpstreamKey, /Invalid upstream/);
       }
       envManager.set('SEARXNG_API_KEY', key);
-      for (const bad of ['Host', 'Authorization', 'User-Agent', 'X-Forwarded-Key', 'X-Auth-Token\r', '']) {
+      for (const bad of ['Host', 'Authorization', 'User-Agent', 'X-Forwarded-Key', 'X--Key', 'X-Search-Other', 'X-Key', 'X-Auth-Token\r', '']) {
         envManager.set('SEARXNG_HEADER_NAME', bad);
         assert.throws(getUpstreamKey, /Invalid upstream/);
       }
       envManager.set('SEARXNG_HEADER_NAME', 'X-Search-Token');
       for (const name of ['x-search-token', 'authorization']) {
-        assert.throws(() => applySearchRequestConfig({ headers: { [name]: 'other' } }, origin), /already supplied|Conflicting/);
+        assert.throws(() => { applySearchRequestConfig({ headers: { [name]: 'other' } }, origin); }, /already supplied|Conflicting/);
       }
       const downgrade: RequestInit = {};
       applySearchRequestConfig(downgrade, 'http://private.example.org/search');
@@ -686,13 +687,17 @@ async function runTests() {
       res.end('ok');
     });
     const keyed = createServer((req, res) => {
-      seen.push([req.url!, req.headers['x-search-key'] as string | undefined]);
+      seen.push([req.url ?? '', req.headers['x-search-key'] as string | undefined]);
       if (req.url === '/article') {
         res.setHeader('Content-Type', 'text/plain');
         res.end('public article');
         return;
       }
-      res.writeHead(302, { Location: req.url === '/same' ? '/cross' : other });
+      if (req.url === '/same') {
+        res.writeHead(302, { Location: '/cross' });
+      } else {
+        res.writeHead(302, { Location: other });
+      }
       res.end();
     });
     let other = '';
@@ -722,7 +727,7 @@ async function runTests() {
       assert.deepEqual(seen, [['/same', 'synthetic-key'], ['/cross', 'synthetic-key'], ['fallback', undefined]]);
       seen.length = 0;
       envManager.set('MCP_HTTP_ALLOW_PRIVATE_URLS', 'true');
-      await fetchAndConvertToMarkdown(createMockServer() as any, origin + '/article');
+      await fetchAndConvertToMarkdown(createMockServer() as unknown as McpServer, origin + '/article');
       assert.ok(seen.length > 0);
       for (const [path, key] of seen) {
         assert.equal(path, '/article');
