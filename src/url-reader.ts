@@ -123,9 +123,24 @@ function getHeadingLevels(lines: string[]): number[] {
   return lines.map((line) => {
     // A backtick fence's info string cannot contain backticks (CommonMark), so
     // a line starting with an inline code span such as "```` ``` ````" is not a fence.
-    const fenceMatch = line.match(/^ {0,3}(`{3,}(?!.*`)|~{3,})/);
+    // The old lookahead spelling (/(`{3,}(?!.*`)|~{3,})/) backtracked
+    // quadratically on a long backtick run followed by any later backtick: the
+    // greedy {3,} was retried at every shorter length and each attempt rescanned
+    // the remainder, so one attacker-controlled line (converted pages keep code
+    // blocks verbatim up to the content-size cap) blocked the event loop for
+    // minutes to hours (see #411). Matching the greedy run first and applying
+    // the lookahead rule as a single linear includes() check is equivalent: if
+    // the remainder after the greedy run still contains a backtick, every
+    // shorter run's remainder does too, so every lookahead attempt failed
+    // either way.
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (fenceMatch) {
       const marker = fenceMatch[1][0];
+      if (marker === '`' && line.slice(fenceMatch[0].length).includes('`')) {
+        // Inline code span, not a fence. The line starts with backticks, so it
+        // can never be a heading either - 0 matches the old fall-through result.
+        return 0;
+      }
       const length = fenceMatch[1].length;
       if (fence === null) {
         fence = { marker, length };
