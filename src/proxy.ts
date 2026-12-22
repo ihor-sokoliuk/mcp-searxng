@@ -431,7 +431,7 @@ export function applySearchRequestConfig(
   const authHeader = getSearxngBasicAuthHeader(target);
   if (key && headers.has(key.name)) throw new Error("Upstream key header already supplied");
   if (key && target.origin === key.origin) {
-    if (authHeader || headers.has("Authorization")) throw new Error("Conflicting upstream authentication");
+    if (authHeader !== undefined || headers.has("Authorization")) throw new Error("Conflicting upstream authentication");
     // Fetch preserves custom headers across origins. Block the first redirect,
     // including same-origin redirects that could lead to a second hop.
     requestOptions.redirect = "error";
