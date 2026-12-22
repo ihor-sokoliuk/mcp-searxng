@@ -103,6 +103,29 @@ export function getSearxngBasicAuthHeader(url: URL): string | undefined {
   return undefined;
 }
 
+/** One explicit HTTP origin. Never infer key scope from replica order. */
+export function getUpstreamKey() {
+  const { SEARXNG_API_KEY: value, SEARXNG_API_KEY_ORIGIN: origin, SEARXNG_HEADER_NAME } = process.env;
+  if (value === undefined && origin === undefined && SEARXNG_HEADER_NAME === undefined) return;
+  const name = SEARXNG_HEADER_NAME ?? "X-API-Key";
+  const invalid = () => new Error("Invalid upstream API key configuration. Check origin, key, header name and Basic Auth.");
+  if (!origin || !URL.canParse(origin) || !value || value.length > 4096 || /[^!-~]/u.test(value)) throw invalid();
+  const url = new URL(origin);
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) ||
+      (origin !== url.origin && origin !== url.origin + "/")) throw invalid();
+
+  // Restrict custom names to credential headers, never transport or routing fields.
+  if (name.length > 64 || /[^a-zA-Z0-9-]/u.test(name) || !/^X-(?!Forwarded-)[a-z0-9]+(?:-[a-z0-9]+)*-(?:Key|Token)$/iu.test(name)) throw invalid();
+  const matching = getSearxngInstances().map(base => {
+    if (!URL.canParse(base)) throw invalid();
+    return new URL(base);
+  }).filter(instance => instance.origin === url.origin);
+  if (!matching.length || matching.some(instance => instance.username || instance.password)
+      || process.env.AUTH_USERNAME || process.env.AUTH_PASSWORD) throw invalid();
+  return { origin: url.origin, name, value };
+}
+
 export function isSearxngFanoutEnabled(): boolean {
   return process.env.SEARXNG_FANOUT === "true";
 }

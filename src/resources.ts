@@ -47,7 +47,7 @@ function redactedConfiguredSearxngUrl(): string {
 // Auth is configured when the global AUTH_* fallback is set or any instance URL
 // carries userinfo (the recommended per-instance path).
 function hasConfiguredAuth(): boolean {
-  if (process.env.AUTH_USERNAME && process.env.AUTH_PASSWORD) {
+  if (process.env.SEARXNG_API_KEY || (process.env.AUTH_USERNAME && process.env.AUTH_PASSWORD)) {
     return true;
   }
   return parseSearxngUrls().some((instance) => {

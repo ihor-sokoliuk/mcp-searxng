@@ -42,6 +42,34 @@ Percent-encode special characters in usernames or passwords before placing them 
 | `AUTH_USERNAME` | No | — | Legacy global HTTP Basic Auth username fallback used only when a `SEARXNG_URL` entry has no userinfo |
 | `AUTH_PASSWORD` | No | — | Legacy global HTTP Basic Auth password fallback used only when a `SEARXNG_URL` entry has no userinfo |
 
+### Upstream API key
+
+For a reverse proxy that requires an API key, set these variables on the server.
+Use a secret store for the value. This example uses synthetic data.
+
+~~~bash
+SEARXNG_URL="https://private.example.org;https://public.example.org"
+SEARXNG_API_KEY_ORIGIN=https://private.example.org
+# Inject SEARXNG_API_KEY from your secret store.
+SEARXNG_HEADER_NAME=X-Search-Token
+~~~
+
+The key and origin are required together. The optional header defaults to
+**X-API-Key**. Use an X- prefix, one or more hyphen-separated alphanumeric
+words and a -Key or -Token suffix (64 characters maximum, no X-Forwarded-
+prefix). Keys accept 1 to 4096 visible ASCII characters without spaces.
+Use the canonical HTTPS origin of a configured instance, including any
+non-default port, without credentials, path, query or fragment. HTTP is
+accepted only for localhost, 127.0.0.1 and [::1] development endpoints.
+
+All instances at that origin share the key on search, configuration and
+autocomplete requests. Other origins never inherit it, including on failover.
+Do not set global Basic Auth or embed credentials at the keyed origin. Other
+origins can still use their own URL credentials. A conflicting request header
+is rejected. If startup fails, check these settings. If the proxy redirects,
+configure its final URL directly because keyed requests reject every redirect.
+Restart after changing settings.
+
 ## Diagnostics
 
 For modern MCP, set `_meta["io.modelcontextprotocol/logLevel"]` on each request
