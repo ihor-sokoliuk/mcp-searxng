@@ -305,6 +305,11 @@ An HTTP deployment can use OAuth with an external authorization provider.
 See [authentication choices](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/http-server.md#choose-authentication).
 Static bearer authentication and SearXNG Basic Auth protect different connections.
 
+### Request diagnostics
+
+Modern MCP clients can request log notifications [per request](CONFIGURATION.md#diagnostics).
+Omitting the level keeps that request quiet. Legacy sessions retain their own log level.
+
 ## Troubleshooting
 
 | Symptom | Next check |

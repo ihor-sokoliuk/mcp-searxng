@@ -1,5 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
-import { getCurrentLogLevel } from "./logging.js";
 import { packageVersion } from "./version.js";
 import { getHttpSecurityConfig } from "./http-security.js";
 import { parseSearxngUrls, redactSearxngInstanceUrl } from "./searxng-instances.js";
@@ -65,7 +63,7 @@ function hasConfiguredProxy(): boolean {
   return PROXY_ENVIRONMENT_KEYS.some((key) => Boolean(process.env[key]));
 }
 
-export function createConfigResource(mcpServer?: McpServer) {
+export function createConfigResource() {
   const security = getHttpSecurityConfig();
   const showFullConfig = !security.harden || security.exposeFullConfig;
 
@@ -82,8 +80,7 @@ export function createConfigResource(mcpServer?: McpServer) {
       hasAuth: hasConfiguredAuth(),
       hasProxy: hasConfiguredProxy(),
       hasNoProxy: !!(process.env.NO_PROXY || process.env.no_proxy),
-      nodeVersion: process.version,
-      currentLogLevel: getCurrentLogLevel(mcpServer)
+      nodeVersion: process.version
     },
     capabilities: {
       tools: [

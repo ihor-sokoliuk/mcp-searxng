@@ -42,6 +42,18 @@ Percent-encode special characters in usernames or passwords before placing them 
 | `AUTH_USERNAME` | No | — | Legacy global HTTP Basic Auth username fallback used only when a `SEARXNG_URL` entry has no userinfo |
 | `AUTH_PASSWORD` | No | — | Legacy global HTTP Basic Auth password fallback used only when a `SEARXNG_URL` entry has no userinfo |
 
+## Diagnostics
+
+For modern MCP, set `_meta["io.modelcontextprotocol/logLevel"]` on each request
+that needs diagnostics. For example, `"warning"` includes warnings and more
+severe events. Without a level the server sends no log notifications. The
+legacy `logging/setLevel` method applies only to legacy sessions.
+`config://server-config` no longer exposes `environment.currentLogLevel`.
+
+Tool logs omit search queries, target URLs, arguments, exception text and
+stacks. Tool **results** can still contain submitted data. Operator diagnostics
+use stderr so stdout remains available for the STDIO protocol.
+
 ## Timeouts
 
 | Variable | Required | Default | Description |

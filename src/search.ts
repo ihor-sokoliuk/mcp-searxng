@@ -201,7 +201,7 @@ async function fetchWithSearchTimeout<T>(
 
   try {
     diagnosticUrl = getSearchDiagnosticUrl(redactedUrl);
-    logMessage(mcpServer, "info", `Making request to: ${redactedUrl}`);
+    logMessage(mcpServer, "info", `Making request to: ${diagnosticUrl}`);
     const response = await fetchSearxng(rawUrl, {
       ...requestOptions,
       signal: controller.signal,
@@ -217,7 +217,7 @@ async function fetchWithSearchTimeout<T>(
     const safeError = new Error(safeMessage);
     (safeError as any).code = error?.code;
     (safeError as any).cause = error?.cause;
-    logMessage(mcpServer, "error", `Network error during search request: ${safeMessage}`, {
+    logMessage(mcpServer, "error", "Network error during search request", {
       url: diagnosticUrl,
     });
     const context: ErrorContext = {
@@ -263,7 +263,7 @@ async function fetchHtmlFallbackSearch(
   maxResponseBytes: number,
 ): Promise<SearXNGWeb> {
   const htmlUrl = buildHtmlFallbackUrl(jsonUrl);
-  logMessage(mcpServer, "info", `Retrying search with HTML fallback: ${redactSearxngInstanceUrl(htmlUrl.toString())}`);
+  logMessage(mcpServer, "info", `Retrying search with HTML fallback: ${getSearchDiagnosticUrl(redactSearxngInstanceUrl(htmlUrl.toString()))}`);
 
   return fetchWithSearchTimeout(
     mcpServer,
@@ -1111,21 +1111,7 @@ export async function performWebSearch(
   const filters = await normalizeSearchFilters(mcpServer, categories, engines);
   await validateTimeRangeSupport(mcpServer, filters.engines, time_range);
 
-  // Build detailed log message with all parameters
-  const searchParams = [
-    `page ${pageno}`,
-    `lang: ${effectiveLanguage}`,
-    time_range ? `time: ${time_range}` : null,
-    effectiveSafesearch !== undefined ? `safesearch: ${effectiveSafesearch}` : null,
-    min_score !== undefined ? `min_score: ${min_score}` : null,
-    effectiveMax !== undefined ? `num_results: ${effectiveMax}` : null,
-    filters.categories ? `categories: ${filters.categories}` : null,
-    filters.engines ? `engines: ${filters.engines}` : null,
-    domainFilters.include ? `include_domains: ${domainFilters.include.join(",")}` : null,
-    domainFilters.exclude ? `exclude_domains: ${domainFilters.exclude.join(",")}` : null,
-  ].filter(Boolean).join(", ");
-  
-  logMessage(mcpServer, "info", `Starting web search: "${query}" (${searchParams})`);
+  logMessage(mcpServer, "info", "Starting web search");
 
   const SEARCH_TIMEOUT_MS = getSearchTimeoutMs(mcpServer);
   const responseMaxBytes = resolveSearxngResponseMaxBytes(mcpServer);
@@ -1217,14 +1203,7 @@ export async function performWebSearch(
   ].filter(Boolean).join("\n\n");
 
   if (slicedResults.length === 0) {
-    const appliedFilters = [
-      domainFilters.include ? `include_domains=${domainFilters.include.join(",")}` : null,
-      domainFilters.exclude ? `exclude_domains=${domainFilters.exclude.join(",")}` : null,
-      min_score === undefined ? null : `min_score=${min_score}`,
-      effectiveMax === undefined ? null : `num_results=${effectiveMax}`,
-    ].filter(Boolean).join(" ");
-    const filterNote = appliedFilters ? ` after applying ${appliedFilters}` : "";
-    logMessage(mcpServer, "info", `No results found for query: "${query}"${filterNote}`);
+    logMessage(mcpServer, "info", "No search results");
     const noResultsMessage = createNoResultsMessage(query);
     const emptyOutput = result_detail === "compact" ? noResultsMessage : (leadingSections ? `${leadingSections}\n\n---\n\n${noResultsMessage}` : noResultsMessage);
     const result = [emptyOutput, failureNote, pageFailureNote].filter(Boolean).join("\n\n");
@@ -1233,7 +1212,7 @@ export async function performWebSearch(
   }
 
   const duration = Date.now() - startTime;
-  logMessage(mcpServer, "info", `Search completed: "${query}" (${searchParams}) - ${slicedResults.length} results in ${duration}ms`);
+  logMessage(mcpServer, "info", `Search completed: ${slicedResults.length} results in ${duration}ms`);
 
   const formattedResults = result_detail === "compact"
     ? formatCompactTextResults(slicedResults, maxResultChars)
