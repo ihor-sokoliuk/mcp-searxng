@@ -500,6 +500,7 @@ export const READ_URL_TOOL: Tool = {
     "(1) Full content — omit filtering params; use `startChar`/`maxLength` to paginate large pages. " +
     "(2) Section extraction — set `section` to return content under a specific heading. " +
     "(3) Headings only — set `readHeadings: true` to list all headings (mutually exclusive with other filtering params). " +
+    "Set `mainContent: true` with any mode to leave out menus, sidebars and footers. " +
     "Omit response_format for Markdown. Set response_format to json for MCP text containing { url, mode, markdown, total_length, returned_length, truncated, hint? }. " +
     "Lengths count the selected text before and after character pagination. When truncated, follow hint to set the next startChar. " +
     "Returns an error string if the URL is unreachable or content cannot be extracted. " +
@@ -536,6 +537,10 @@ export const READ_URL_TOOL: Tool = {
       readHeadings: {
         type: "boolean",
         description: "Return only a list of headings instead of full content",
+      },
+      mainContent: {
+        type: "boolean",
+        description: "HTML pages: leave out menus, sidebars and footers and return the main text. Returns the whole page when no main text is found (default: false)",
       },
       response_format: {
         type: "string",

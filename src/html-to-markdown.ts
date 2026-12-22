@@ -1,4 +1,6 @@
 import { createDocument } from "@mixmark-io/domino";
+import { Readability } from "@mozilla/readability";
+import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 
 class MarkdownConverter extends TurndownService {
@@ -71,9 +73,41 @@ function prepareCodeBlocks(doc: Document): void {
   }
 }
 
-export function htmlToMarkdown(source: string): string {
+// Readability's time grows with both, and it runs on the event loop. Beyond them the page is converted whole.
+const MAX_MAIN_CONTENT_ELEMENTS = 20_000;
+const MAX_MAIN_CONTENT_DEPTH = 256;
+
+function isWithinMainContentLimits(root: Element): boolean {
+  const pending = [{ element: root, depth: 1 }];
+  let elements = 0;
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { element, depth } = next;
+    if (++elements > MAX_MAIN_CONTENT_ELEMENTS || depth > MAX_MAIN_CONTENT_DEPTH) return false;
+    for (let child = element.firstElementChild; child; child = child.nextElementSibling) {
+      pending.push({ element: child, depth: depth + 1 });
+    }
+  }
+  return true;
+}
+
+// The HTML of the main text, or null when there is none to find (an index, an app shell).
+function extractMainContent(source: string): string | null {
+  try {
+    const { document } = parseHTML(source);
+    if (!isWithinMainContentLimits(document.documentElement)) return null;
+    const article = new Readability(document, {
+      keepClasses: true, // Code fences take their language from the class.
+    }).parse();
+    return article?.textContent?.trim() ? article.content ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+export function htmlToMarkdown(source: string, options: { mainContent?: boolean } = {}): string {
   // Parse a document without a browser window and convert only the page body.
-  const doc = createDocument(source);
+  // Readability needs a fuller DOM than Turndown does, so it parses the page itself.
+  const doc = createDocument(options.mainContent ? extractMainContent(source) ?? source : source);
   // Fenced code uses textContent directly, so exclude non-content before conversion.
   for (const ignored of Array.from(doc.body.querySelectorAll("script, style"))) ignored.remove();
   for (const title of Array.from(doc.body.querySelectorAll("title"))) {

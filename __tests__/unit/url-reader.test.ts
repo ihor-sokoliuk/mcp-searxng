@@ -10,6 +10,7 @@
  * Content-Encoding decompression path that was broken by issue #81.
  */
 
+import { htmlToMarkdown } from '../../src/html-to-markdown.js';
 import { strict as assert } from 'node:assert';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -3294,6 +3295,66 @@ npm run build</code></pre>
       );
     } finally {
       await close();
+    }
+  }, results);
+
+  // ── mainContent ───────────────────────────────────────────────────────────
+
+  await testFunction('mainContent leaves out menus and keeps the article, cached apart from the whole page', async () => {
+    const server = createMockServer() as any;
+    urlCache.clear();
+    const prose = '<p>A long enough paragraph of the article, with commas, clauses, and words that say something.</p>'.repeat(8);
+    const { url, close } = await startTestServer({
+      body: '<html><head><title>Guide</title></head><body>' +
+        '<nav><ul><li><a href="/a">Menu entry</a></li><li><a href="/b">Other entry</a></li></ul></nav>' +
+        '<main><article><h2>First part</h2>' + prose + '<pre><code class="language-ts">const a = 1;</code></pre>' +
+        '<h2>Second part</h2>' + prose + '</article></main>' +
+        '<footer><a href="/legal">Legal notice</a></footer></body></html>',
+    });
+    try {
+      const whole = await fetchAndConvertToMarkdown(server, url);
+      assert.ok(whole.includes('Menu entry') && whole.includes('Legal notice'));
+
+      const main = await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true });
+      assert.ok(!main.includes('Menu entry') && !main.includes('Legal notice'), main);
+      assert.ok(main.includes('## First part') && main.includes('A long enough paragraph'), main);
+      assert.ok(main.includes('```ts\nconst a = 1;\n```'), main);
+
+      // Each comes back from the cache as it was, and the other options select within it.
+      assert.equal(await fetchAndConvertToMarkdown(server, url), whole);
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true }), main);
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true, maxLength: 20 }), main.slice(0, 20));
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true, readHeadings: true }), '## First part\n## Second part');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('mainContent returns the whole page when there is no article', async () => {
+    const server = createMockServer() as any;
+    urlCache.clear();
+    const { url, close } = await startTestServer({ body: '<html><body><ul><li><a href="/a">Only a link</a></li></ul></body></html>' });
+    try {
+      const main = await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true });
+      assert.ok(main.includes('Only a link'), main);
+      assert.equal(main, await fetchAndConvertToMarkdown(server, url));
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('mainContent returns the whole page when it is too deep or too large to search', async () => {
+    const article = '<nav>Menu entry</nav><article>' +
+      '<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12) + '</article>';
+    const page = (body: string) => '<html><body>' + body + '</body></html>';
+    assert.ok(!htmlToMarkdown(page(article), { mainContent: true }).includes('Menu entry'));
+    for (const body of [
+      '<div>'.repeat(300) + article + '</div>'.repeat(300),
+      article + '<i>x</i>'.repeat(20_000),
+    ]) {
+      assert.equal(htmlToMarkdown(page(body), { mainContent: true }), htmlToMarkdown(page(body)));
     }
   }, results);
 
