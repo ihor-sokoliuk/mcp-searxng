@@ -262,6 +262,14 @@ more data than it reported. The cap is measured after undici's transparent
 Content-Encoding decompression, which bounds the body retained for conversion
 or parsing. PDF extraction has the additional fixed limits described above.
 
+### Upstream API keys
+
+Bind the key to one dedicated trusted origin. All paths there share the same
+trust boundary. Keyed requests reject redirects, including same-origin hops.
+The URL reader and browser solvers never receive the configured header.
+Keep keys out of client inputs. Use a long, unique key since reflected values
+are withheld from results and redacted from diagnostics.
+
 ## Deployment Recommendations
 
 The published container image runs as the non-root numeric user UID 1000, so Kubernetes deployments can use `runAsNonRoot: true` without setting an additional `runAsUser`.

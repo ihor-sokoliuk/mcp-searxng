@@ -303,7 +303,7 @@ defaults, caching, timeouts, proxies, TLS, and limits.
 
 An HTTP deployment can use OAuth with an external authorization provider.
 See [authentication choices](https://github.com/ihor-sokoliuk/mcp-searxng/blob/main/docs/http-server.md#choose-authentication).
-Static bearer authentication and SearXNG Basic Auth protect different connections.
+Static bearer authentication protects incoming clients. For upstream access, configure Basic Auth or an [origin-bound API key](CONFIGURATION.md#upstream-api-key).
 
 ### Request diagnostics
 

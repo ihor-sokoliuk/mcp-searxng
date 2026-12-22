@@ -35,6 +35,7 @@ import { createConfigResource, createHelpResource } from "./resources.js";
 import { createHttpServer, resolveBindHost } from "./http-server.js";
 import {
   getSearxngInstances,
+  getUpstreamKey,
   redactSearxngInstanceUrl,
 } from "./searxng-instances.js";
 import {
@@ -560,6 +561,7 @@ export function createHttpShutdown(
 
 // Main function
 export async function main() {
+  getUpstreamKey(); // Validate before starting a listener or warming capabilities.
   initializeDiagnosticSanitizer();
   const toolAdmissionController = createToolAdmissionController();
   const browserSolverIssue = validateBrowserSolverEnvironment();

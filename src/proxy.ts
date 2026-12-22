@@ -3,7 +3,7 @@ import { Agent, ProxyAgent, fetch as undiciFetch } from "undici";
 import { getHttpSecurityConfig } from "./http-security.js";
 import { getConnectOptions } from "./tls-config.js";
 import { createUrlSecurityPolicyDnsError, isPrivateAddress } from "./url-security.js";
-import { getSearxngBasicAuthHeader, getSearxngInstances } from "./searxng-instances.js";
+import { getSearxngBasicAuthHeader, getSearxngInstances, getUpstreamKey } from "./searxng-instances.js";
 
 type LookupCallback = (
   err: NodeJS.ErrnoException | null,
@@ -426,7 +426,17 @@ export function applySearchRequestConfig(
   // cleanly regardless of the incoming HeadersInit shape.
   const headers = new Headers(requestOptions.headers);
 
-  const authHeader = getSearxngBasicAuthHeader(new URL(targetUrl));
+  const target = new URL(targetUrl);
+  const key = getUpstreamKey();
+  const authHeader = getSearxngBasicAuthHeader(target);
+  if (key && headers.has(key.name)) throw new Error("Upstream key header already supplied");
+  if (key && target.origin === key.origin) {
+    if (authHeader || headers.has("Authorization")) throw new Error("Conflicting upstream authentication");
+    // Fetch preserves custom headers across origins. Block the first redirect,
+    // including same-origin redirects that could lead to a second hop.
+    requestOptions.redirect = "error";
+    headers.set(key.name, key.value);
+  }
   if (authHeader) {
     headers.set("Authorization", authHeader);
   }
