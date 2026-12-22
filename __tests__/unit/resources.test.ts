@@ -56,7 +56,7 @@ async function runTests() {
     // Check that config includes environment information
     assert.ok(parsed.environment);
     assert.ok(parsed.environment.searxngUrl || parsed.environment.hasOwnProperty('searxngUrl'));
-    assert.equal(parsed.environment.currentLogLevel, 'info');
+    assert.ok(!('currentLogLevel' in parsed.environment));
   }, results);
 
   await testFunction('createHelpResource returns markdown string', () => {
