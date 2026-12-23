@@ -3121,6 +3121,34 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Section extraction - exact heading wins over a partial match', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const body = `
+      <h2>Uninstall</h2><p>remove it</p>
+      <h2>Installation notes</h2><p>read first</p>
+      <h2>Install ##</h2><p>run npm i</p>
+      <h3>install</h3><p>second copy</p>
+    `;
+    const { url, close } = await startTestServer({ body });
+    try {
+      const read = async (section: string) =>
+        fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section });
+      for (const section of ['Install', 'INSTALL', '## Install ##']) {
+        const result = await read(section);
+        assert.ok(result.includes('run npm i'), `Expected the Install section for ${section}: ${result}`);
+        assert.ok(!result.includes('remove it') && !result.includes('read first'), result);
+      }
+      // Without an exact heading the first partial match is still used.
+      assert.ok((await read('nstall')).includes('remove it'));
+      assert.ok((await read('notes')).includes('read first'));
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('Section extraction - section not found returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();

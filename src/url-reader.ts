@@ -150,15 +150,27 @@ function getHeadingLevels(lines: string[]): number[] {
   });
 }
 
+function isExactHeading(line: string, wanted: string): boolean {
+  const text = line.replace(/^#{1,6}\s+/, "").replace(/(?<=\s)#+\s*$/, "");
+  // The whole line is accepted too, as returned by readHeadings.
+  return [line, text].some((candidate) => candidate.trim().toLowerCase() === wanted);
+}
+
 function extractSection(markdownContent: string, sectionHeading: string): string {
   const lines = markdownContent.split('\n');
   const levels = getHeadingLevels(lines);
   const normalizedHeading = sectionHeading.toLowerCase();
 
-  // Find the section start — string match avoids RegExp constructor with user input
+  // Find the section start — string match avoids RegExp constructor with user input.
+  // An exact heading wins over an earlier one that only contains the text.
   let startIndex = lines.findIndex(
-    (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    (line, i) => levels[i] > 0 && isExactHeading(line, normalizedHeading),
   );
+  if (startIndex === -1) {
+    startIndex = lines.findIndex(
+      (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    );
+  }
   if (startIndex === -1) {
     // Preserve existing raw matches before trying punctuation escaped by HTML conversion.
     startIndex = lines.findIndex((line, i) => {
