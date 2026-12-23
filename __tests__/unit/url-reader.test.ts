@@ -3407,7 +3407,11 @@ echo hi</code></pre>
     // machine); the linear scan finishes in milliseconds.
     const n = 100000;
     const evil = '`'.repeat(n) + 'x' + '`'.repeat(n);
-    const testHtml = `<html><body><h1>Start</h1><pre><code>${evil}</code></pre><h1>End</h1><p>end body</p></body></html>`;
+    // Static template + placeholder substitution: the page structure is a fixed
+    // literal and the locally generated payload is substituted into it (no
+    // interpolation of values into HTML-looking strings).
+    const testHtml = '<html><body><h1>Start</h1><pre><code>__CODE__</code></pre><h1>End</h1><p>end body</p></body></html>'
+      .replace('__CODE__', evil);
     const { url, close } = await startTestServer({ body: testHtml });
     try {
       const t0 = Date.now();
