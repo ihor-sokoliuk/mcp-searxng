@@ -119,7 +119,7 @@ The full schema accepts the web-search filters, result limits, pagination, and `
     - `url` (string): The URL to fetch and process
     - `startChar` (number, optional): Starting character position for content extraction (default: 0)
     - `maxLength` (number, optional): Maximum number of characters to return
-    - `section` (string, optional): Extract content under a heading by case-insensitive text match. Use visible punctuation such as `depends_on` even when Markdown escapes it.
+    - `section` (string, optional): Extract content under a heading by case-insensitive text match. A heading that is exactly this text wins over one that only contains it. Use visible punctuation such as `depends_on` even when Markdown escapes it.
     - `paragraphRange` (string, optional): Return specific paragraph ranges (e.g., '1-5', '3', '10-')
     - `readHeadings` (boolean, optional): Return only a list of headings instead of full content
     - `response_format` (optional): Omit or choose `markdown` for plain Markdown. Choose `json` for text containing the normalized requested URL, mode, Markdown, lengths and continuation details. Lite mode accepts this option without advertising it.

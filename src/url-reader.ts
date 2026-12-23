@@ -150,15 +150,37 @@ function getHeadingLevels(lines: string[]): number[] {
   });
 }
 
+// Heading text as a reader sees it, without link targets, permalink marks or emphasis.
+// "[" is excluded from the link classes, and an escaped "[" never starts a link, to keep matching linear.
+function visibleText(text: string): string {
+  return text
+    .replace(/!?\[[^\p{L}\p{N}[\]]*\]\((?:[^()]|\([^()]*\))*\)/gu, "")
+    .replace(/(?<!\x5c)!?\[((?:\x5c.|[^[\]\x5c])*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+    .replace(/\x5c([\x5c`*_~[\]#>+=.-])|[`*~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "$1")
+    .replace(/\s+/g, " ");
+}
+
+function isExactHeading(line: string, wanted: string): boolean {
+  const text = line.replace(/^#{1,6}\s+/, "").replace(/(?<=\s)#+\s*$/, "");
+  // The whole line is accepted too, as returned by readHeadings.
+  return [line, text, visibleText(text)].some((candidate) => candidate.trim().toLowerCase() === wanted);
+}
+
 function extractSection(markdownContent: string, sectionHeading: string): string {
   const lines = markdownContent.split('\n');
   const levels = getHeadingLevels(lines);
   const normalizedHeading = sectionHeading.toLowerCase();
 
-  // Find the section start — string match avoids RegExp constructor with user input
+  // Find the section start — string match avoids RegExp constructor with user input.
+  // An exact heading wins over an earlier one that only contains the text.
   let startIndex = lines.findIndex(
-    (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    (line, i) => levels[i] > 0 && isExactHeading(line, normalizedHeading),
   );
+  if (startIndex === -1) {
+    startIndex = lines.findIndex(
+      (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    );
+  }
   if (startIndex === -1) {
     // Preserve existing raw matches before trying punctuation escaped by HTML conversion.
     startIndex = lines.findIndex((line, i) => {
