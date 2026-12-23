@@ -3395,6 +3395,80 @@ echo hi</code></pre>
     }
   }, results);
 
+  // ── fence-classification regression for the linear-scan fix (#411) ────────
+
+  await testFunction('long backtick run with a later backtick does not stall heading scans (bounded, readHeadings + section)', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // One attacker-controlled line: a long backtick run followed by any later
+    // backtick, kept verbatim inside <pre><code>. The old lookahead regex
+    // backtracked quadratically on it (~18 s at n=100000 on the reference
+    // machine); the linear scan finishes in milliseconds.
+    const n = 100000;
+    const evil = '`'.repeat(n) + 'x' + '`'.repeat(n);
+    // Static template + placeholder substitution: the page structure is a fixed
+    // literal and the locally generated payload is substituted into it (no
+    // interpolation of values into HTML-looking strings).
+    const testHtml = '<html><body><h1>Start</h1><pre><code>__CODE__</code></pre><h1>End</h1><p>end body</p></body></html>'
+      .replace('__CODE__', evil);
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const t0 = Date.now();
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 30000, {
+        readHeadings: true,
+      });
+      const headingsMs = Date.now() - t0;
+      assert.equal(headings, '# Start\n# End');
+      assert.ok(headingsMs < 10000, `readHeadings scan took ${headingsMs} ms (bound 10000 ms)`);
+
+      urlCache.clear();
+      const t1 = Date.now();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 30000, {
+        section: 'End',
+      });
+      const sectionMs = Date.now() - t1;
+      assert.ok(section.includes('end body'), `Expected section body, got: ${section}`);
+      assert.ok(!section.includes('Start'), `Expected only the End section, got: ${section}`);
+      assert.ok(sectionMs < 10000, `section scan took ${sectionMs} ms (bound 10000 ms)`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('inline code span with backticks does not open a fence (readHeadings + section)', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // The old lookahead rule (and the linear check that replaced it) must keep
+    // treating "```` ``` ````" as an inline code span, not a fence, so later
+    // real headings are still classified in BOTH modes.
+    const testHtml = `
+      <html><body>
+        <h1>Code blocks</h1>
+        <p><code>\`\`\`</code> starts a fenced block.</p>
+        <h2>Closing</h2><p>closing body.</p>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(headings, '# Code blocks\n## Closing');
+
+      urlCache.clear();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Closing',
+      });
+      assert.ok(section.includes('closing body.'), `Expected section body, got: ${section}`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('readHeadings with no headings returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
