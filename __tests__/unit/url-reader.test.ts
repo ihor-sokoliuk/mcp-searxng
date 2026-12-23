@@ -3149,6 +3149,51 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Section extraction - exact match ignores heading markup', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const headings = [
+      '<a href="/install">Install</a>',
+      'Install <a href="#install">¶</a>',
+      'Install<a href="#install" title="Direct link">\u200b</a>',
+      '<strong>Install</strong>',
+      '<em>Install</em>',
+      '<code>Install</code>',
+      '<a href="/Install_(macOS)">Install</a>',
+    ];
+    for (const heading of headings) {
+      urlCache.clear();
+      const body = `<h2>Uninstall</h2><p>remove it</p><h2>${heading}</h2><p>run npm i</p>`;
+      const { url, close } = await startTestServer({ body });
+      try {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section: 'install' });
+        assert.ok(result.includes('run npm i') && !result.includes('remove it'), `${heading}: ${result}`);
+      } finally {
+        await close();
+        urlCache.clear();
+      }
+    }
+  }, results);
+
+  await testFunction('Section extraction - a heading full of brackets is matched in linear time', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const body = `<h2>${'['.repeat(80_000)}</h2><p>noise</p><h2>Install</h2><p>run npm i</p>`;
+    const { url, close } = await startTestServer({ body });
+    try {
+      const start = performance.now();
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section: 'Install' });
+      const elapsed = performance.now() - start;
+      assert.ok(result.includes('run npm i') && !result.includes('noise'), result.slice(0, 200));
+      assert.ok(elapsed < 2000, `Expected linear matching, took ${Math.round(elapsed)} ms`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('Section extraction - section not found returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
