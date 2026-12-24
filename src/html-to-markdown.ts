@@ -57,9 +57,18 @@ converter.addRule("table", {
   },
 });
 
+const CODE_LINE_SELECTOR = "pre > div, pre > code > div, pre > ol > li, pre > code > ol > li";
+
 function prepareCodeBlocks(doc: Document): void {
   // Preserve explicit breaks before reading textContent, which omits br elements.
   for (const br of Array.from(doc.body.querySelectorAll("pre br"))) br.replaceWith("\n");
+  // Some highlighters put each line in its own block and leave the break to layout.
+  for (const line of Array.from(doc.body.querySelectorAll(CODE_LINE_SELECTOR))) {
+    const next = line.nextSibling;
+    if (!next || line.textContent.endsWith("\n")) continue;
+    if (next.nodeName === "#text" && next.textContent?.startsWith("\n")) continue;
+    line.appendChild(doc.createTextNode("\n"));
+  }
   // Turndown fences only pre elements whose first child is code.
   for (const pre of Array.from(doc.body.querySelectorAll("pre"))) {
     const inner = pre.firstElementChild;

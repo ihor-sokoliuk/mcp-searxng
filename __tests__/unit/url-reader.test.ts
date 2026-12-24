@@ -1744,6 +1744,28 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('code blocks with one block element per line keep their line breaks', async () => {
+    urlCache.clear();
+    const { url, close } = await startTestServer({
+      // Expressive Code (Astro Starlight): no newline between lines, one inside an empty line.
+      body: '<pre data-language="sh"><code><div class="ec-line"><div class="code"><span>cd</span> app</div></div>' +
+        '<div class="ec-line"><div class="code"><span>npm</span> ci</div></div>' +
+        '<div class="ec-line"><div class="code">\n</div></div>' +
+        '<div class="ec-line"><div class="code"><span>npm</span> start</div></div></code></pre>' +
+        '<pre><ol><li>first</li><li>second</li></ol></pre>' +
+        '<pre><code><div>one</div>\n<div>two\n</div><div>three</div></code></pre>',
+    });
+    try {
+      assert.equal(
+        await fetchAndConvertToMarkdown(createMockServer() as any, url),
+        '```\ncd app\nnpm ci\n\nnpm start\n```\n\n```\nfirst\nsecond\n```\n\n```\none\ntwo\nthree\n```',
+      );
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('HTML without Content-Type still uses HTML to Markdown conversion', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
