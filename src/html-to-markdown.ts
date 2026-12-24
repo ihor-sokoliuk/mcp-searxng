@@ -65,7 +65,7 @@ function prepareCodeBlocks(doc: Document): void {
   // Some highlighters put each line in its own block and leave the break to layout.
   for (const line of Array.from(doc.body.querySelectorAll(CODE_LINE_SELECTOR))) {
     const next = line.nextSibling;
-    if (!next || line.textContent?.endsWith("\n")) continue;
+    if (!next || line.textContent.endsWith("\n")) continue;
     if (next.nodeName === "#text" && next.textContent?.startsWith("\n")) continue;
     line.appendChild(doc.createTextNode("\n"));
   }
