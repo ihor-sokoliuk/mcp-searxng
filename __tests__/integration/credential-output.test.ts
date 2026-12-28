@@ -6,7 +6,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { createHttpServer } from '../../src/http-server.js';
 import { createMcpServer, createToolAdmissionController } from '../../src/index.js';
 import { resetDiagnosticSanitizerForTests } from '../../src/diagnostic-sanitizer.js';
-import { urlCache } from '../../src/cache.js';
+import { createUrlCacheKey, urlCache } from '../../src/cache.js';
 import { clearInstanceInfoCacheForTests } from '../../src/instance-info.js';
 import { createTextPdf } from '../helpers/pdf-fixtures.js';
 import { snapshotProcessEnv, restoreProcessEnv } from '../helpers/env-utils.js';
@@ -133,7 +133,7 @@ async function checkDocuments(client: Client, targetUrl: string, password: strin
 
 async function checkCacheAndSolver(client: Client, targetUrl: string, fixture: Fixture) {
   const cached = targetUrl + '/cached';
-  urlCache.set(cached, `Before ${fixture.password} after`);
+  urlCache.set(createUrlCacheKey(new URL(cached)), `Before ${fixture.password} after`);
   const result = await client.callTool({name:'web_url_read',arguments:{url:cached,startChar:7,maxLength:5}});
   assert.equal(result.isError,true);
   assert.ok(!fixture.observed.some(r=>r.path === '/cached'));

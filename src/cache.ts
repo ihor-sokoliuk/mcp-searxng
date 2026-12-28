@@ -122,6 +122,11 @@ class SimpleCache {
   }
 }
 
+// Separate fields, encoded as JSON, so that no URL can be mistaken for another variant.
+export function createUrlCacheKey(url: URL, variant: { provider?: string; mainContent?: boolean } = {}): string {
+  return JSON.stringify([variant.provider ?? "direct", url.href, variant.mainContent ? "main" : "full"]);
+}
+
 // Global cache instance
 export const urlCache = new SimpleCache();
 

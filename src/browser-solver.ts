@@ -612,10 +612,3 @@ export function buildBrowserSolverHeaders(
   }
   return headers;
 }
-
-export function createBrowserSolverCacheKey(
-  provider: BrowserSolverProvider,
-  requestedUrl: string,
-): string {
-  return `solver:${provider}:${requestedUrl}`;
-}

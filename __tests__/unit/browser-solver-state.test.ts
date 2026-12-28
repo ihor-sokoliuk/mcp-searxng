@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import {
   acquireBrowserSolverSolution,
   buildBrowserSolverHeaders,
-  createBrowserSolverCacheKey,
   resolveBrowserSolverConfigs,
   type BrowserSolverAcquisition,
   type BrowserSolverConfig,
@@ -301,13 +300,6 @@ async function runTests() {
         2000,
       ),
       { "User-Agent": "SolverUA/1.0" },
-    );
-  }, results);
-
-  await testFunction("solver cache key uses the original requested URL", () => {
-    assert.equal(
-      createBrowserSolverCacheKey("flaresolverr", "https://example.com/original"),
-      "solver:flaresolverr:https://example.com/original",
     );
   }, results);
 
