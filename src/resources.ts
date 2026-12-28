@@ -155,7 +155,7 @@ Reads and converts web page content to Markdown format.
 - \`url\` (required): The URL to fetch and convert
 - \`startChar\` (optional): Starting character position
 - \`maxLength\` (optional): Maximum number of characters to return
-- \`section\` (optional): Extract content under a heading
+- \`section\` (optional): Extract content under a heading; an exact heading wins over a partial match
 - \`paragraphRange\` (optional): Return a paragraph range such as "1-5" or "10-"
 - \`readHeadings\` (optional): Return only headings
 - \`response_format\` (optional): Markdown by default, or \`json\` for selection lengths and a continuation hint
