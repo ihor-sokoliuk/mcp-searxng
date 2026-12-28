@@ -124,9 +124,24 @@ function getHeadingLevels(lines: string[]): number[] {
   return lines.map((line) => {
     // A backtick fence's info string cannot contain backticks (CommonMark), so
     // a line starting with an inline code span such as "```` ``` ````" is not a fence.
-    const fenceMatch = line.match(/^ {0,3}(`{3,}(?!.*`)|~{3,})/);
+    // The old lookahead spelling (/(`{3,}(?!.*`)|~{3,})/) backtracked
+    // quadratically on a long backtick run followed by any later backtick: the
+    // greedy {3,} was retried at every shorter length and each attempt rescanned
+    // the remainder, so one attacker-controlled line (converted pages keep code
+    // blocks verbatim up to the content-size cap) blocked the event loop for
+    // minutes to hours (see #411). Matching the greedy run first and applying
+    // the lookahead rule as a single linear includes() check is equivalent: if
+    // the remainder after the greedy run still contains a backtick, every
+    // shorter run's remainder does too, so every lookahead attempt failed
+    // either way.
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (fenceMatch) {
       const marker = fenceMatch[1][0];
+      if (marker === '`' && line.slice(fenceMatch[0].length).includes('`')) {
+        // Inline code span, not a fence. The line starts with backticks, so it
+        // can never be a heading either - 0 matches the old fall-through result.
+        return 0;
+      }
       const length = fenceMatch[1].length;
       if (fence === null) {
         fence = { marker, length };
@@ -151,15 +166,37 @@ function getHeadingLevels(lines: string[]): number[] {
   });
 }
 
+// Heading text as a reader sees it, without link targets, permalink marks or emphasis.
+// "[" is excluded from the link classes, and an escaped "[" never starts a link, to keep matching linear.
+function visibleText(text: string): string {
+  return text
+    .replace(/!?\[[^\p{L}\p{N}[\]]*\]\((?:[^()]|\([^()]*\))*\)/gu, "")
+    .replace(/(?<!\x5c)!?\[((?:\x5c.|[^[\]\x5c])*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
+    .replace(/\x5c([\x5c`*_~[\]#>+=.-])|[`*~]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, "$1")
+    .replace(/\s+/g, " ");
+}
+
+function isExactHeading(line: string, wanted: string): boolean {
+  const text = line.replace(/^#{1,6}\s+/, "").replace(/(?<=\s)#+\s*$/, "");
+  // The whole line is accepted too, as returned by readHeadings.
+  return [line, text, visibleText(text)].some((candidate) => candidate.trim().toLowerCase() === wanted);
+}
+
 function extractSection(markdownContent: string, sectionHeading: string): string {
   const lines = markdownContent.split('\n');
   const levels = getHeadingLevels(lines);
   const normalizedHeading = sectionHeading.toLowerCase();
 
-  // Find the section start — string match avoids RegExp constructor with user input
+  // Find the section start — string match avoids RegExp constructor with user input.
+  // An exact heading wins over an earlier one that only contains the text.
   let startIndex = lines.findIndex(
-    (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    (line, i) => levels[i] > 0 && isExactHeading(line, normalizedHeading),
   );
+  if (startIndex === -1) {
+    startIndex = lines.findIndex(
+      (line, i) => levels[i] > 0 && line.toLowerCase().includes(normalizedHeading),
+    );
+  }
   if (startIndex === -1) {
     // Preserve existing raw matches before trying punctuation escaped by HTML conversion.
     startIndex = lines.findIndex((line, i) => {
@@ -314,7 +351,7 @@ export async function checkContentLength(
       throw createURLSecurityPolicyError(url);
     }
 
-    logMessage(mcpServer, "warning", `HEAD check failed (proceeding with GET): ${error.message}`);
+    logMessage(mcpServer, "warning", "HEAD check failed (proceeding with GET)");
     return null;
   } finally {
     clearTimeout(timeoutId);
@@ -672,14 +709,14 @@ export async function fetchAndConvertToMarkdown(
   signal?: AbortSignal,
 ) {
   const startTime = Date.now();
-  logMessage(mcpServer, "info", `Fetching URL: ${url}`);
+  logMessage(mcpServer, "info", "Fetching URL");
 
   // Validate URL format
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(url);
   } catch (error) {
-    logMessage(mcpServer, "error", `Invalid URL format: ${url}`);
+    logMessage(mcpServer, "error", "Invalid URL format");
     throw createURLFormatError(url);
   }
 
@@ -695,10 +732,10 @@ export async function fetchAndConvertToMarkdown(
     const cachedEntry = urlCache.get(configuredCacheKey);
     if (cachedEntry) {
       assertSafeOutput(cachedEntry.markdownContent);
-      logMessage(mcpServer, "info", `Using cached content for URL: ${url}`);
+      logMessage(mcpServer, "info", "Using cached URL content");
       const result = applyPaginationOptions(parsedUrl.href, cachedEntry.markdownContent, paginationOptions);
       const duration = Date.now() - startTime;
-      logMessage(mcpServer, "info", `Processed cached URL: ${url} (${result.length} chars in ${duration}ms)`);
+      logMessage(mcpServer, "info", `Processed cached URL (${result.length} chars in ${duration}ms)`);
       return result;
     }
   }
@@ -980,7 +1017,7 @@ async function completeConversion(attempt: ReadAttempt, converted: ConvertedCont
   assertSafeOutput(converted.text);
   if (attempt.options.shouldCacheResult) urlCache.set(attempt.options.cacheKey, converted.text);
   const result = applyPaginationOptions(attempt.url, converted.text, attempt.paginationOptions);
-  logMessage(attempt.mcpServer, "info", `Successfully fetched and converted URL: ${attempt.url} (${result.length} chars in ${Date.now() - attempt.started}ms)`);
+  logMessage(attempt.mcpServer, "info", `Successfully fetched and converted URL (${result.length} chars in ${Date.now() - attempt.started}ms)`);
   return result;
 }
 
@@ -992,7 +1029,7 @@ async function completeEmptyConversion(attempt: ReadAttempt): Promise<string> {
     return await convertUrlAttempt(attempt.mcpServer, attempt.parsedUrl, remaining,
       attempt.paginationOptions, attempt.signal, { ...attempt.options, renderedResponse: null });
   }
-  logMessage(attempt.mcpServer, "warning", `Empty content after conversion: ${attempt.url}`);
+  logMessage(attempt.mcpServer, "warning", "Empty content after conversion");
   return createEmptyContentWarning(attempt.url);
 }
 
@@ -1001,9 +1038,9 @@ function throwAttemptError(attempt: ReadAttempt, error: any): never {
   if (error instanceof RetryableSolverReadError) throw error;
   if (error.name === "AbortError") throw createTimeoutError(attempt.timeoutMs, attempt.url);
   if (error.name === "MCPSearXNGError") {
-    logMessage(attempt.mcpServer, "error", `Error fetching URL: ${attempt.url} - ${error.message}`);
+    logMessage(attempt.mcpServer, "error", "Error fetching URL");
     throw error;
   }
-  logMessage(attempt.mcpServer, "error", `Unexpected error fetching URL: ${attempt.url}`, error);
+  logMessage(attempt.mcpServer, "error", "Unexpected error fetching URL");
   throw createUnexpectedError(error, { url: attempt.url });
 }

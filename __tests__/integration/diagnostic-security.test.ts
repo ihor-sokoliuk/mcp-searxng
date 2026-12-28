@@ -277,6 +277,7 @@ async function runTests() {
           assert.ok(!JSON.stringify(result).includes("proxy-secret"));
           assert.ok(!JSON.stringify(result).includes("proxy-user"));
         }
+        assert.doesNotMatch(JSON.stringify(connection.logs), /diagnostic test|example\.invalid|\bargs\b|\bstack\b/);
         const output = JSON.stringify(connection.logs) + connection.getStderr();
         assert.match(output, /Invalid proxy URL/); // Prove the log sink was exercised.
         assert.ok(!output.includes("proxy-user"), output);

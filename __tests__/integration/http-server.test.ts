@@ -270,6 +270,12 @@ async function assertModernDiscoveryAndResources({ envelope, modernPost }: Moder
 }
 
 async function assertModernRequestLogs({ envelope, modernPost }: ModernHttpHarness): Promise<void> {
+  const legacyLevel = await modernPost({
+    jsonrpc: '2.0', id: 11, method: 'logging/setLevel',
+    params: { _meta: envelope, level: 'debug' },
+  }, 'logging/setLevel');
+  assert.equal(legacyLevel.body.error.code, -32601);
+
   const quietCall = await modernPost({
     jsonrpc: '2.0', id: 5, method: 'tools/call',
     params: { _meta: envelope, name: 'searxng_web_search', arguments: { query: 'quiet' } },
@@ -309,6 +315,7 @@ async function assertModernRequestLogs({ envelope, modernPost }: ModernHttpHarne
   assert.equal(overlappingQuiet.status, 200);
   assert.doesNotMatch(overlappingQuiet.text, /notifications\/message/);
   assert.equal(overlappingDebug.status, 200);
+  assert.doesNotMatch(overlappingDebug.text, /overlap-debug|\bargs\b|\bstack\b/);
   assert.match(overlappingDebug.text, /Handling call_tool request: searxng_web_search/);
 }
 
@@ -321,7 +328,7 @@ async function assertModernHttpSurface(): Promise<void> {
   } finally {
     envManager.restore();
   }
-  assert.deepEqual(harness.factoryEras, Array(10).fill(true));
+  assert.deepEqual(harness.factoryEras, Array(11).fill(true));
 }
 
 async function assertLifecycleEvents(action: () => Promise<void>, expected: Record<string, number>): Promise<void> {

@@ -119,7 +119,7 @@ The full schema accepts the web-search filters, result limits, pagination, and `
     - `url` (string): The URL to fetch and process
     - `startChar` (number, optional): Starting character position for content extraction (default: 0)
     - `maxLength` (number, optional): Maximum number of characters to return
-    - `section` (string, optional): Extract content under a heading by case-insensitive text match. Use visible punctuation such as `depends_on` even when Markdown escapes it.
+    - `section` (string, optional): Extract content under a heading by case-insensitive text match. A heading that is exactly this text wins over one that only contains it. Use visible punctuation such as `depends_on` even when Markdown escapes it.
     - `paragraphRange` (string, optional): Return specific paragraph ranges (e.g., '1-5', '3', '10-')
     - `readHeadings` (boolean, optional): Return only a list of headings instead of full content
     - `mainContent` (boolean, optional, default `false`): On an HTML page, leave out menus, sidebars and footers and return the main text, found with [Mozilla Readability](https://github.com/mozilla/readability). Sections, headings, ranges and lengths then count in that text. Returns the whole page when no main text is found. Some pages, such as indexes and forums, can lose content you want: repeat without it. Lite mode accepts this option without advertising it.

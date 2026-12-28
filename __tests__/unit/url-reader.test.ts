@@ -1745,6 +1745,28 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('code blocks with one block element per line keep their line breaks', async () => {
+    urlCache.clear();
+    const { url, close } = await startTestServer({
+      // Expressive Code (Astro Starlight): no newline between lines, one inside an empty line.
+      body: '<pre data-language="sh"><code><div class="ec-line"><div class="code"><span>cd</span> app</div></div>' +
+        '<div class="ec-line"><div class="code"><span>npm</span> ci</div></div>' +
+        '<div class="ec-line"><div class="code">\n</div></div>' +
+        '<div class="ec-line"><div class="code"><span>npm</span> start</div></div></code></pre>' +
+        '<pre><ol><li>first</li><li>second</li></ol></pre>' +
+        '<pre><code><div>one</div>\n<div>two\n</div><div>three</div></code></pre>',
+    });
+    try {
+      assert.equal(
+        await fetchAndConvertToMarkdown(createMockServer() as any, url),
+        '```\ncd app\nnpm ci\n\nnpm start\n```\n\n```\nfirst\nsecond\n```\n\n```\none\ntwo\nthree\n```',
+      );
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('HTML without Content-Type still uses HTML to Markdown conversion', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
@@ -3122,6 +3144,79 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('Section extraction - exact heading wins over a partial match', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const body = `
+      <h2>Uninstall</h2><p>remove it</p>
+      <h2>Installation notes</h2><p>read first</p>
+      <h2>Install ##</h2><p>run npm i</p>
+      <h3>install</h3><p>second copy</p>
+    `;
+    const { url, close } = await startTestServer({ body });
+    try {
+      const read = async (section: string) =>
+        fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section });
+      for (const section of ['Install', 'INSTALL', '## Install ##']) {
+        const result = await read(section);
+        assert.ok(result.includes('run npm i'), `Expected the Install section for ${section}: ${result}`);
+        assert.ok(!result.includes('remove it') && !result.includes('read first'), result);
+      }
+      // Without an exact heading the first partial match is still used.
+      assert.ok((await read('nstall')).includes('remove it'));
+      assert.ok((await read('notes')).includes('read first'));
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('Section extraction - exact match ignores heading markup', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const headings = [
+      '<a href="/install">Install</a>',
+      'Install <a href="#install">¶</a>',
+      'Install<a href="#install" title="Direct link">\u200b</a>',
+      '<strong>Install</strong>',
+      '<em>Install</em>',
+      '<code>Install</code>',
+      '<a href="/Install_(macOS)">Install</a>',
+    ];
+    for (const heading of headings) {
+      urlCache.clear();
+      const body = `<h2>Uninstall</h2><p>remove it</p><h2>${heading}</h2><p>run npm i</p>`;
+      const { url, close } = await startTestServer({ body });
+      try {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section: 'install' });
+        assert.ok(result.includes('run npm i') && !result.includes('remove it'), `${heading}: ${result}`);
+      } finally {
+        await close();
+        urlCache.clear();
+      }
+    }
+  }, results);
+
+  await testFunction('Section extraction - a heading full of brackets is matched in linear time', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    const body = `<h2>${'['.repeat(80_000)}</h2><p>noise</p><h2>Install</h2><p>run npm i</p>`;
+    const { url, close } = await startTestServer({ body });
+    try {
+      const start = performance.now();
+      const result = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section: 'Install' });
+      const elapsed = performance.now() - start;
+      assert.ok(result.includes('run npm i') && !result.includes('noise'), result.slice(0, 200));
+      assert.ok(elapsed < 2000, `Expected linear matching, took ${Math.round(elapsed)} ms`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
   await testFunction('Section extraction - section not found returns message', async () => {
     const mockServer = createMockServer();
     urlCache.clear();
@@ -3450,6 +3545,80 @@ echo hi</code></pre>
         section: 'Next',
       });
       assert.equal(section, '# Next\n\nnext body');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  // ── fence-classification regression for the linear-scan fix (#411) ────────
+
+  await testFunction('long backtick run with a later backtick does not stall heading scans (bounded, readHeadings + section)', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // One attacker-controlled line: a long backtick run followed by any later
+    // backtick, kept verbatim inside <pre><code>. The old lookahead regex
+    // backtracked quadratically on it (~18 s at n=100000 on the reference
+    // machine); the linear scan finishes in milliseconds.
+    const n = 100000;
+    const evil = '`'.repeat(n) + 'x' + '`'.repeat(n);
+    // Static template + placeholder substitution: the page structure is a fixed
+    // literal and the locally generated payload is substituted into it (no
+    // interpolation of values into HTML-looking strings).
+    const testHtml = '<html><body><h1>Start</h1><pre><code>__CODE__</code></pre><h1>End</h1><p>end body</p></body></html>'
+      .replace('__CODE__', evil);
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const t0 = Date.now();
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 30000, {
+        readHeadings: true,
+      });
+      const headingsMs = Date.now() - t0;
+      assert.equal(headings, '# Start\n# End');
+      assert.ok(headingsMs < 10000, `readHeadings scan took ${headingsMs} ms (bound 10000 ms)`);
+
+      urlCache.clear();
+      const t1 = Date.now();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 30000, {
+        section: 'End',
+      });
+      const sectionMs = Date.now() - t1;
+      assert.ok(section.includes('end body'), `Expected section body, got: ${section}`);
+      assert.ok(!section.includes('Start'), `Expected only the End section, got: ${section}`);
+      assert.ok(sectionMs < 10000, `section scan took ${sectionMs} ms (bound 10000 ms)`);
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('inline code span with backticks does not open a fence (readHeadings + section)', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // The old lookahead rule (and the linear check that replaced it) must keep
+    // treating "```` ``` ````" as an inline code span, not a fence, so later
+    // real headings are still classified in BOTH modes.
+    const testHtml = `
+      <html><body>
+        <h1>Code blocks</h1>
+        <p><code>\`\`\`</code> starts a fenced block.</p>
+        <h2>Closing</h2><p>closing body.</p>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        readHeadings: true,
+      });
+      assert.equal(headings, '# Code blocks\n## Closing');
+
+      urlCache.clear();
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, {
+        section: 'Closing',
+      });
+      assert.ok(section.includes('closing body.'), `Expected section body, got: ${section}`);
     } finally {
       await close();
       urlCache.clear();

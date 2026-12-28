@@ -3517,6 +3517,7 @@ async function runTests() {
 
     try {
       await assert.rejects(() => performWebSearch(server as any, sentinelQuery));
+      assert.ok(!JSON.stringify(getLoggingCalls()).includes(sentinelQuery));
       const errorLogs = getLoggingCalls().filter((call) => call.level === 'error');
       assert.ok(errorLogs.length > 0, 'Expected an error-level network diagnostic');
       for (const errorLog of errorLogs) {

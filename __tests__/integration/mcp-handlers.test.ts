@@ -1832,7 +1832,7 @@ async function runTests() {
       await assert.rejects(() => client.setLoggingLevel('invalid-level' as any));
       const config = await client.readResource({ uri: 'config://server-config' });
       const payload = JSON.parse((config.contents[0] as { text: string }).text);
-      assert.equal(payload.environment.currentLogLevel, 'debug');
+      assert.ok(!('currentLogLevel' in payload.environment));
     } finally {
       await client.close();
     }
@@ -1856,8 +1856,10 @@ async function runTests() {
       const firstPayload = JSON.parse((firstConfig.contents[0] as { text: string }).text);
       const secondPayload = JSON.parse((secondConfig.contents[0] as { text: string }).text);
 
-      assert.equal(firstPayload.environment.currentLogLevel, 'debug');
-      assert.equal(secondPayload.environment.currentLogLevel, 'error');
+      assert.ok(!('currentLogLevel' in firstPayload.environment));
+      assert.ok(!('currentLogLevel' in secondPayload.environment));
+      assert.match(JSON.stringify(first.logs), /Handling read_resource/);
+      assert.doesNotMatch(JSON.stringify(second.logs), /Handling read_resource/);
     } finally {
       await first.client.close();
       await second.client.close();

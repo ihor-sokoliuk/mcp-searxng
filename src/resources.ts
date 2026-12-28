@@ -1,5 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
-import { getCurrentLogLevel } from "./logging.js";
 import { packageVersion } from "./version.js";
 import { getHttpSecurityConfig } from "./http-security.js";
 import { parseSearxngUrls, redactSearxngInstanceUrl } from "./searxng-instances.js";
@@ -49,6 +47,7 @@ function redactedConfiguredSearxngUrl(): string {
 // Auth is configured when the global AUTH_* fallback is set or any instance URL
 // carries userinfo (the recommended per-instance path).
 function hasConfiguredAuth(): boolean {
+  if (process.env.SEARXNG_API_KEY) return true;
   if (process.env.AUTH_USERNAME && process.env.AUTH_PASSWORD) {
     return true;
   }
@@ -65,7 +64,7 @@ function hasConfiguredProxy(): boolean {
   return PROXY_ENVIRONMENT_KEYS.some((key) => Boolean(process.env[key]));
 }
 
-export function createConfigResource(mcpServer?: McpServer) {
+export function createConfigResource() {
   const security = getHttpSecurityConfig();
   const showFullConfig = !security.harden || security.exposeFullConfig;
 
@@ -82,8 +81,7 @@ export function createConfigResource(mcpServer?: McpServer) {
       hasAuth: hasConfiguredAuth(),
       hasProxy: hasConfiguredProxy(),
       hasNoProxy: !!(process.env.NO_PROXY || process.env.no_proxy),
-      nodeVersion: process.version,
-      currentLogLevel: getCurrentLogLevel(mcpServer)
+      nodeVersion: process.version
     },
     capabilities: {
       tools: [
@@ -157,7 +155,7 @@ Reads and converts web page content to Markdown format.
 - \`url\` (required): The URL to fetch and convert
 - \`startChar\` (optional): Starting character position
 - \`maxLength\` (optional): Maximum number of characters to return
-- \`section\` (optional): Extract content under a heading
+- \`section\` (optional): Extract content under a heading; an exact heading wins over a partial match
 - \`paragraphRange\` (optional): Return a paragraph range such as "1-5" or "10-"
 - \`readHeadings\` (optional): Return only headings
 - \`mainContent\` (optional): Leave out menus, sidebars and footers of an HTML page
