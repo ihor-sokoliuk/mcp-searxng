@@ -5,6 +5,25 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.15.0] - 2026-12-22
+
+### Runtime security notice
+
+The Docker image still uses Node.js 26.14.0, which is affected by [CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability). Until an updated image is available, use the npm package with Node.js 22, 24 or 26.15.1 or later. If you run Node.js 26, upgrade to at least 26.15.1 before processing untrusted input.
+
+### Upstream authentication
+
+- Set `SEARXNG_API_KEY` and `SEARXNG_API_KEY_ORIGIN` to send a key to one configured HTTPS origin for search, autocomplete and instance information. The optional `SEARXNG_HEADER_NAME` defaults to `X-API-Key`. Keyed requests reject redirects, so configure the final URL directly. Other origins and URL reads do not inherit the key. See [configuration](https://github.com/ihor-sokoliuk/mcp-searxng/blob/v2.15.0/CONFIGURATION.md#upstream-api-key). [#422](https://github.com/ihor-sokoliuk/mcp-searxng/pull/422)
+
+### MCP diagnostics and HTTP
+
+- Modern clients can request log notifications per request with `_meta["io.modelcontextprotocol/logLevel"]`. Omit the level for a quiet request. Only legacy sessions accept `logging/setLevel`. Clients reading `config://server-config` should stop relying on `environment.currentLogLevel`, which has been removed. Tool logs omit queries, reader targets, raw arguments and exception details. [#420](https://github.com/ihor-sokoliuk/mcp-searxng/pull/420)
+- Use the named export from express-rate-limit when loading the HTTP server. Thanks to @florian-hild for [#407](https://github.com/ihor-sokoliuk/mcp-searxng/pull/407).
+
+### Development dependencies
+
+- Updated semver in the development lockfile, TypeScript ESLint, security lint plugins, fast-check and the CodeQL actions. [#421](https://github.com/ihor-sokoliuk/mcp-searxng/pull/421)
+
 ## [2.14.0] - 2026-12-15
 
 ### Search and URL reading

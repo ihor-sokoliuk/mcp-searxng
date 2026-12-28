@@ -313,7 +313,7 @@ export async function checkContentLength(
       throw createURLSecurityPolicyError(url);
     }
 
-    logMessage(mcpServer, "warning", `HEAD check failed (proceeding with GET): ${error.message}`);
+    logMessage(mcpServer, "warning", "HEAD check failed (proceeding with GET)");
     return null;
   } finally {
     clearTimeout(timeoutId);
@@ -671,14 +671,14 @@ export async function fetchAndConvertToMarkdown(
   signal?: AbortSignal,
 ) {
   const startTime = Date.now();
-  logMessage(mcpServer, "info", `Fetching URL: ${url}`);
+  logMessage(mcpServer, "info", "Fetching URL");
 
   // Validate URL format
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(url);
   } catch (error) {
-    logMessage(mcpServer, "error", `Invalid URL format: ${url}`);
+    logMessage(mcpServer, "error", "Invalid URL format");
     throw createURLFormatError(url);
   }
 
@@ -692,10 +692,10 @@ export async function fetchAndConvertToMarkdown(
     const cachedEntry = urlCache.get(configuredCacheKey);
     if (cachedEntry) {
       assertSafeOutput(cachedEntry.markdownContent);
-      logMessage(mcpServer, "info", `Using cached content for URL: ${url}`);
+      logMessage(mcpServer, "info", "Using cached URL content");
       const result = applyPaginationOptions(parsedUrl.href, cachedEntry.markdownContent, paginationOptions);
       const duration = Date.now() - startTime;
-      logMessage(mcpServer, "info", `Processed cached URL: ${url} (${result.length} chars in ${duration}ms)`);
+      logMessage(mcpServer, "info", `Processed cached URL (${result.length} chars in ${duration}ms)`);
       return result;
     }
   }
@@ -977,7 +977,7 @@ async function completeConversion(attempt: ReadAttempt, converted: ConvertedCont
   assertSafeOutput(converted.text);
   if (attempt.options.shouldCacheResult) urlCache.set(attempt.options.cacheKey, converted.text);
   const result = applyPaginationOptions(attempt.url, converted.text, attempt.paginationOptions);
-  logMessage(attempt.mcpServer, "info", `Successfully fetched and converted URL: ${attempt.url} (${result.length} chars in ${Date.now() - attempt.started}ms)`);
+  logMessage(attempt.mcpServer, "info", `Successfully fetched and converted URL (${result.length} chars in ${Date.now() - attempt.started}ms)`);
   return result;
 }
 
@@ -989,7 +989,7 @@ async function completeEmptyConversion(attempt: ReadAttempt): Promise<string> {
     return await convertUrlAttempt(attempt.mcpServer, attempt.parsedUrl, remaining,
       attempt.paginationOptions, attempt.signal, { ...attempt.options, renderedResponse: null });
   }
-  logMessage(attempt.mcpServer, "warning", `Empty content after conversion: ${attempt.url}`);
+  logMessage(attempt.mcpServer, "warning", "Empty content after conversion");
   return createEmptyContentWarning(attempt.url);
 }
 
@@ -998,9 +998,9 @@ function throwAttemptError(attempt: ReadAttempt, error: any): never {
   if (error instanceof RetryableSolverReadError) throw error;
   if (error.name === "AbortError") throw createTimeoutError(attempt.timeoutMs, attempt.url);
   if (error.name === "MCPSearXNGError") {
-    logMessage(attempt.mcpServer, "error", `Error fetching URL: ${attempt.url} - ${error.message}`);
+    logMessage(attempt.mcpServer, "error", "Error fetching URL");
     throw error;
   }
-  logMessage(attempt.mcpServer, "error", `Unexpected error fetching URL: ${attempt.url}`, error);
+  logMessage(attempt.mcpServer, "error", "Unexpected error fetching URL");
   throw createUnexpectedError(error, { url: attempt.url });
 }
