@@ -103,6 +103,7 @@ function redactUrl(raw: string, proxy: boolean): string {
 
 function captureSnapshot(env: NodeJS.ProcessEnv): CredentialSnapshot {
   const replacements = new Set<string>();
+  addUriForms(replacements, env.SEARXNG_API_KEY ?? "");
   const configuredUrls = new Map<string, string>();
   const rawUrls = env.SEARXNG_URL?.split(";")
     .map((entry) => entry.trim())

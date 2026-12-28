@@ -35,6 +35,7 @@ import { createConfigResource, createHelpResource } from "./resources.js";
 import { createHttpServer, resolveBindHost } from "./http-server.js";
 import {
   getSearxngInstances,
+  getUpstreamKey,
   redactSearxngInstanceUrl,
 } from "./searxng-instances.js";
 import {
@@ -406,7 +407,7 @@ function registerMcpResources(mcpServer: McpServer, modern: boolean): void {
   const readConfigResource: ReadResourceCallback = async (uri, context) => {
     const callback = async () => {
       logMessage(mcpServer, "debug", `Handling read_resource request for: ${uri.href}`);
-      return { contents: [{ uri: uri.href, mimeType: "application/json", text: createConfigResource(mcpServer) }] };
+      return { contents: [{ uri: uri.href, mimeType: "application/json", text: createConfigResource() }] };
     };
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- required compatibility log bridge
     return modern ? runWithModernLog(context.mcpReq.log, callback) : callback();
@@ -458,15 +459,16 @@ function registerMcpResources(mcpServer: McpServer, modern: boolean): void {
     }
     throw new ResourceNotFoundError(safeUri);
   });
-  mcpServer.server.setRequestHandler("logging/setLevel", async (request, context) => {
-    const callback = async () => {
-      logMessage(mcpServer, "info", `Setting log level to: ${request.params.level}`);
+  if (modern) {
+    // The SDK needs the logging capability for mcpReq.log, but also installs
+    // a mutable legacy handler with it. Modern requests set their own level.
+    mcpServer.server.removeRequestHandler("logging/setLevel");
+  } else {
+    mcpServer.server.setRequestHandler("logging/setLevel", async (request) => {
       setLogLevel(mcpServer, request.params.level);
       return {};
-    };
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- required compatibility log bridge
-    return modern ? runWithModernLog(context.mcpReq.log, callback) : callback();
-  });
+    });
+  }
 }
 
 /**
@@ -521,11 +523,11 @@ export function createMcpServer(admissionController: ToolAdmissionController, mo
       }
       if (error instanceof ProtocolError) throw error;
       const safeError = sanitizeErrorForTransport(error);
-      logMessage(mcpServer, "error", `Tool execution error: ${safeError.message}`, {
-        tool: name,
-        args: args,
-        error: safeError.stack,
-      });
+      // Neither exception text nor the tool arguments are safe log payloads.
+      const diagnostic = safeError.message.includes("Invalid proxy URL")
+        ? "Invalid proxy URL"
+        : "Tool execution failed";
+      logMessage(mcpServer, "error", diagnostic);
       if (error instanceof MCPSearXNGError && error.expected) {
         return errorToolResult(safeError.message);
       }
@@ -559,6 +561,7 @@ export function createHttpShutdown(
 
 // Main function
 export async function main() {
+  getUpstreamKey(); // Validate before starting a listener or warming capabilities.
   initializeDiagnosticSanitizer();
   const toolAdmissionController = createToolAdmissionController();
   const browserSolverIssue = validateBrowserSolverEnvironment();
