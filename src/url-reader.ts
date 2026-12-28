@@ -5,13 +5,12 @@ import { htmlToMarkdown } from "./html-to-markdown.js";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
 import { createProxyAgent, createUrlReaderAgent, ProxyType } from "./proxy.js";
 import { logMessage } from "./logging.js";
-import { urlCache } from "./cache.js";
+import { createUrlCacheKey, urlCache } from "./cache.js";
 import { assertUrlAllowed, isUrlSecurityPolicyDnsError } from "./url-security.js";
 import { parseStrictInteger } from "./env-int.js";
 import {
   acquireBrowserSolverSolution,
   buildBrowserSolverHeaders,
-  createBrowserSolverCacheKey,
   resolveBrowserSolverConfigs,
   type BrowserSolverSolution,
 } from "./browser-solver.js";
@@ -35,6 +34,7 @@ interface PaginationOptions {
   section?: string;
   paragraphRange?: string;
   readHeadings?: boolean;
+  mainContent?: boolean;
   responseFormat?: "markdown" | "json";
 }
 
@@ -721,9 +721,10 @@ export async function fetchAndConvertToMarkdown(
 
   assertUrlAllowed(parsedUrl);
   const browserSolverConfigs = resolveBrowserSolverConfigs(mcpServer);
+  const { mainContent } = paginationOptions;
   const configuredCacheKeys = browserSolverConfigs.length > 0
-    ? browserSolverConfigs.map(({ provider }) => createBrowserSolverCacheKey(provider, url))
-    : [url];
+    ? browserSolverConfigs.map(({ provider }) => createUrlCacheKey(parsedUrl, { provider, mainContent }))
+    : [createUrlCacheKey(parsedUrl, { mainContent })];
 
   for (const configuredCacheKey of configuredCacheKeys) {
     const cachedEntry = urlCache.get(configuredCacheKey);
@@ -787,7 +788,7 @@ export async function fetchAndConvertToMarkdown(
           { provider: config.provider, stage: renderedResponse ? "content" : "replay" });
         return await convertUrlAttempt(mcpServer, parsedUrl, timeoutMs, paginationOptions, signal, {
           browserSolverSolution: solution, renderedResponse,
-          cacheKey: createBrowserSolverCacheKey(config.provider, url),
+          cacheKey: createUrlCacheKey(parsedUrl, { provider: config.provider, mainContent }),
           shouldCacheResult: true, skipHead: true, maxContentLengthBytes,
         });
       } catch (error) {
@@ -803,7 +804,7 @@ export async function fetchAndConvertToMarkdown(
   }
 
   return await convertUrlAttempt(mcpServer, parsedUrl, timeoutMs, paginationOptions, signal, {
-    cacheKey: url, shouldCacheResult: browserSolverConfigs.length === 0,
+    cacheKey: createUrlCacheKey(parsedUrl, { mainContent }), shouldCacheResult: browserSolverConfigs.length === 0,
     skipHead: browserSolverConfigs.length > 0, maxContentLengthBytes,
   });
 }
@@ -991,12 +992,18 @@ async function readTextBody(attempt: ReadAttempt, response: Response): Promise<B
   }
 }
 
-function convertText(text: string, type: ContentTypeClassification, url: string): string {
+function convertText(text: string, type: ContentTypeClassification, url: string, mainContentUrl?: string): string {
   assertSafeOutput(text);
   if (type.kind === "json") return renderJsonMarkdown(text);
   if (type.kind === "text") return renderFencedMarkdown(type.language, text);
-  try { return htmlToMarkdown(text); }
+  try { return htmlToMarkdown(text, { mainContentUrl }); }
   catch { throw createConversionError(url); }
+}
+
+// Where the page came from after redirects. A page rendered by a solver has no response URL of its own.
+function finalUrl(attempt: ReadAttempt, response: Response): string {
+  const rendered = attempt.options.renderedResponse ? attempt.options.browserSolverSolution?.url : undefined;
+  return rendered || response.url || attempt.url;
 }
 
 async function convertTextResponse(attempt: ReadAttempt, response: Response, type: ContentTypeClassification): Promise<ConvertedContent> {
@@ -1004,7 +1011,8 @@ async function convertTextResponse(attempt: ReadAttempt, response: Response, typ
   if (read.exceeded) return { kind: "message", text: createContentTooLargeMessage(read.bytesRead, attempt.options.maxContentLengthBytes) };
   if (read.hasNulInPrefix) return { kind: "message", text: createNulRejectedContentMessage(type) };
   if (!read.text.trim()) throw createContentError("Website returned empty content.", attempt.url);
-  return { kind: "markdown", text: convertText(read.text, type, attempt.url) };
+  const mainContentUrl = attempt.paginationOptions.mainContent ? finalUrl(attempt, response) : undefined;
+  return { kind: "markdown", text: convertText(read.text, type, attempt.url, mainContentUrl) };
 }
 
 async function completeConversion(attempt: ReadAttempt, converted: ConvertedContent): Promise<string> {

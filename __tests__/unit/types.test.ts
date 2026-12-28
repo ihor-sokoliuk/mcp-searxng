@@ -152,6 +152,8 @@ async function runTests() {
     assert.equal(isWebUrlReadArgs({ url: 'https://example.com', section: 123 }), false);
     assert.equal(isWebUrlReadArgs({ url: 'https://example.com', paragraphRange: 123 }), false);
     assert.equal(isWebUrlReadArgs({ url: 'https://example.com', readHeadings: 'invalid' }), false);
+    assert.equal(isWebUrlReadArgs({ url: 'https://example.com', mainContent: true }), true);
+    assert.equal(isWebUrlReadArgs({ url: 'https://example.com', mainContent: 'yes' }), false);
   }, results);
 
   // BUG-002: SearXNGWeb expanded interface tests

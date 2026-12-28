@@ -1,4 +1,6 @@
 import { createDocument } from "@mixmark-io/domino";
+import { Readability } from "@mozilla/readability";
+import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 
 class MarkdownConverter extends TurndownService {
@@ -80,9 +82,65 @@ function prepareCodeBlocks(doc: Document): void {
   }
 }
 
-export function htmlToMarkdown(source: string): string {
+// Parsing for Readability and its own work grow with both, on the event loop. Beyond them the page is converted whole.
+const MAX_MAIN_CONTENT_ELEMENTS = 20_000;
+const MAX_MAIN_CONTENT_DEPTH = 256;
+
+// Counts start tags before anything is parsed, because the parse itself is slow on a hostile page. Tags inside
+// scripts and comments count too, which can only lead to the whole page.
+function hasTooManyTags(source: string): boolean {
+  const startTag = /<[a-z]/gi;
+  for (let tags = 0; startTag.test(source);) if (++tags > MAX_MAIN_CONTENT_ELEMENTS) return true;
+  return false;
+}
+
+// Readability resolves links and images against the base URI, so give it the one a browser would use.
+function setBaseUri(document: Document, pageUrl: string): void {
+  const page = new URL(pageUrl);
+  page.username = page.password = page.hash = "";
+  const href = document.querySelector("base[href]")?.getAttribute("href");
+  const declared = href && URL.canParse(href, page) ? new URL(href, page) : page;
+  for (const element of Array.from(document.querySelectorAll("base"))) element.remove();
+  const base = document.createElement("base");
+  base.setAttribute("href", /^https?:$/.test(declared.protocol) ? declared.href : page.href);
+  document.head.prepend(base);
+  // Without a base element of its own, the page keeps links to its own headings short.
+  Object.defineProperty(document, "documentURI", { value: page.href });
+}
+
+function isWithinMainContentLimits(root: Element): boolean {
+  const pending = [{ element: root, depth: 1 }];
+  let elements = 0;
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    const { element, depth } = next;
+    if (++elements > MAX_MAIN_CONTENT_ELEMENTS || depth > MAX_MAIN_CONTENT_DEPTH) return false;
+    for (let child = element.firstElementChild; child; child = child.nextElementSibling) {
+      pending.push({ element: child, depth: depth + 1 });
+    }
+  }
+  return true;
+}
+
+// The HTML of the main text, or null when there is none to find (an index, an app shell).
+function extractMainContent(source: string, url: string): string | null {
+  if (hasTooManyTags(source)) return null;
+  try {
+    const { document } = parseHTML(source);
+    if (!isWithinMainContentLimits(document.documentElement)) return null;
+    setBaseUri(document, url);
+    const article = new Readability(document, {
+      keepClasses: true, // Code fences take their language from the class.
+    }).parse();
+    return article?.textContent?.trim() ? article.content ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+export function htmlToMarkdown(source: string, options: { mainContentUrl?: string } = {}): string {
   // Parse a document without a browser window and convert only the page body.
-  const doc = createDocument(source);
+  // Readability needs a fuller DOM than Turndown does, so it parses the page itself.
+  const doc = createDocument(options.mainContentUrl ? extractMainContent(source, options.mainContentUrl) ?? source : source);
   // Fenced code uses textContent directly, so exclude non-content before conversion.
   for (const ignored of Array.from(doc.body.querySelectorAll("script, style"))) ignored.remove();
   for (const title of Array.from(doc.body.querySelectorAll("title"))) {

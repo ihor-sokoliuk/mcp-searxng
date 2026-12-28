@@ -133,6 +133,7 @@ export function isWebUrlReadArgs(args: unknown): args is {
   section?: string;
   paragraphRange?: string;
   readHeadings?: boolean;
+  mainContent?: boolean;
   response_format?: "markdown" | "json";
 } {
   if (
@@ -167,6 +168,9 @@ export function isWebUrlReadArgs(args: unknown): args is {
     return false;
   }
   if (urlArgs.readHeadings !== undefined && typeof urlArgs.readHeadings !== "boolean") {
+    return false;
+  }
+  if (urlArgs.mainContent !== undefined && typeof urlArgs.mainContent !== "boolean") {
     return false;
   }
 
@@ -303,6 +307,7 @@ async function executeUrlRead(
       section: args.section,
       paragraphRange: args.paragraphRange,
       readHeadings: args.readHeadings,
+      mainContent: args.mainContent,
       responseFormat: args.response_format,
     },
     signal,

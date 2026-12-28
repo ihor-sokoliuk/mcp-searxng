@@ -10,6 +10,7 @@
  * Content-Encoding decompression path that was broken by issue #81.
  */
 
+import { htmlToMarkdown } from '../../src/html-to-markdown.js';
 import { strict as assert } from 'node:assert';
 import * as http from 'node:http';
 import * as net from 'node:net';
@@ -18,14 +19,13 @@ import { fileURLToPath } from 'node:url';
 import * as zlib from 'node:zlib';
 import { checkContentLength, fetchAndConvertToMarkdown } from '../../src/url-reader.js';
 import {
-  createBrowserSolverCacheKey,
   MAX_BYPARR_RESPONSE_BYTES,
   acquireBrowserSolverSolution,
   resolveBrowserSolverConfigs,
 } from '../../src/browser-solver.js';
 import { createUrlReaderLookup } from '../../src/proxy.js';
 import { isUrlSecurityPolicyDnsError } from '../../src/url-security.js';
-import { urlCache } from '../../src/cache.js';
+import { createUrlCacheKey, urlCache } from '../../src/cache.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
 import { createMockServer, createMockServerWithTracking } from '../helpers/mock-server.js';
 import { EnvManager } from '../helpers/env-utils.js';
@@ -394,7 +394,7 @@ async function runTests() {
       envManager.set('FLARESOLVERR_URL', flare.url); envManager.set('BYPARR_URL', byparr.url);
       const result = await fetchAndConvertToMarkdown(createMockServer() as any, target.url, 40);
       assert.ok(result.includes('Complete secondary')); assert.ok(!result.includes('partial'));
-      assert.equal(urlCache.get(createBrowserSolverCacheKey('flaresolverr', target.url)), null);
+      assert.equal(urlCache.get(createUrlCacheKey(new URL(target.url), { provider: 'flaresolverr' })), null);
       envManager.delete('BYPARR_URL'); urlCache.clear();
       await assert.rejects(fetchAndConvertToMarkdown(createMockServer() as any, target.url, 40), /Timeout Error/);
     } finally { envManager.restore(); urlCache.clear(); await flare.close(); await byparr.close(); await target.close(); }
@@ -719,11 +719,11 @@ async function runTests() {
       assert.equal(receivedUserAgent, 'byparr-winner-agent');
       assert.equal(receivedCookie, 'cf_clearance=byparr-cookie');
       assert.equal(
-        urlCache.get(createBrowserSolverCacheKey('flaresolverr', target.url)),
+        urlCache.get(createUrlCacheKey(new URL(target.url), { provider: 'flaresolverr' })),
         null,
       );
       assert.notEqual(
-        urlCache.get(createBrowserSolverCacheKey('byparr', target.url)),
+        urlCache.get(createUrlCacheKey(new URL(target.url), { provider: 'byparr' })),
         null,
       );
     } finally {
@@ -1710,7 +1710,7 @@ async function runTests() {
       const window = JSON.parse(await fetchAndConvertToMarkdown(server, url, 10000, {
         responseFormat: 'json', startChar: 2, maxLength: 6,
       }));
-      assert.equal(urlCache.getStats().entries.find(entry => entry.url === url)?.hitCount, 1);
+      assert.equal(urlCache.getStats().entries.find(entry => entry.url === createUrlCacheKey(new URL(url)))?.hitCount, 1);
       assert.equal(window.markdown, 'Report');
       assert.equal(window.total_length, page.length);
       assert.equal(window.returned_length, 6);
@@ -3390,6 +3390,143 @@ npm run build</code></pre>
     } finally {
       await close();
     }
+  }, results);
+
+  // ── mainContent ───────────────────────────────────────────────────────────
+
+  await testFunction('mainContent leaves out menus and keeps the article, cached apart from the whole page', async () => {
+    const server = createMockServer() as any;
+    urlCache.clear();
+    const prose = '<p>A long enough paragraph of the article, with commas, clauses, and words that say something.</p>'.repeat(8);
+    const { url, close } = await startTestServer({
+      body: '<html><head><title>Guide</title></head><body>' +
+        '<nav><ul><li><a href="/a">Menu entry</a></li><li><a href="/b">Other entry</a></li></ul></nav>' +
+        '<main><article><h2>First part</h2>' + prose + '<pre><code class="language-ts">const a = 1;</code></pre>' +
+        '<h2>Second part</h2>' + prose + '</article></main>' +
+        '<footer><a href="/legal">Legal notice</a></footer></body></html>',
+    });
+    try {
+      const whole = await fetchAndConvertToMarkdown(server, url);
+      assert.ok(whole.includes('Menu entry') && whole.includes('Legal notice'));
+
+      const main = await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true });
+      assert.ok(!main.includes('Menu entry') && !main.includes('Legal notice'), main);
+      assert.ok(main.includes('## First part') && main.includes('A long enough paragraph'), main);
+      assert.ok(main.includes('```ts\nconst a = 1;\n```'), main);
+
+      // Each comes back from the cache as it was, and the other options select within it.
+      assert.equal(await fetchAndConvertToMarkdown(server, url), whole);
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true }), main);
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true, maxLength: 20 }), main.slice(0, 20));
+      assert.equal(await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true, readHeadings: true }), '## First part\n## Second part');
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('mainContent returns the whole page when there is no article', async () => {
+    const server = createMockServer() as any;
+    urlCache.clear();
+    const { url, close } = await startTestServer({ body: '<html><body><ul><li>Only an entry</li></ul></body></html>' });
+    try {
+      const main = await fetchAndConvertToMarkdown(server, url, 10000, { mainContent: true });
+      assert.ok(main.includes('Only an entry'), main);
+      assert.equal(main, await fetchAndConvertToMarkdown(server, url));
+    } finally {
+      await close();
+      urlCache.clear();
+    }
+  }, results);
+
+  await testFunction('mainContent returns the whole page when it is too deep or too large to search', async () => {
+    const article = '<nav>Menu entry</nav><article>' +
+      '<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12) + '</article>';
+    const page = (body: string) => '<html><body>' + body + '</body></html>';
+    assert.ok(!htmlToMarkdown(page(article), { mainContentUrl: 'https://example.com/' }).includes('Menu entry'));
+    for (const body of [
+      '<div>'.repeat(300) + article + '</div>'.repeat(300),
+      article + '<i>x</i>'.repeat(20_000),
+      article + '<div></div>'.repeat(50_000),
+    ]) {
+      assert.equal(htmlToMarkdown(page(body), { mainContentUrl: 'https://example.com/' }), htmlToMarkdown(page(body)));
+    }
+  }, results);
+
+  await testFunction('mainContent and whole pages never share a cache entry, in either order, direct or through a solver', async () => {
+    const env = new EnvManager();
+    const page = (path: string) => '<html><body><nav>Menu entry</nav><article><h2>Page ' + path + '</h2>' +
+      '<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12) + '</article></body></html>';
+    const target = await startHttpServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(req.method === 'HEAD' ? undefined : page(req.url!));
+    });
+    const solver = await startHttpServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        const { url } = JSON.parse(body) as { url: string };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', solution: { url, status: 200, cookies: [], userAgent: 'solver', response: page(new URL(url).pathname) } }));
+      });
+    });
+    try {
+      env.set('NO_PROXY', '127.0.0.1');
+      for (const provider of [undefined, 'FLARESOLVERR_URL']) {
+        if (provider) env.set(provider, solver.url);
+        // The URL parser drops the newline, so the second URL is the page /amain and not a variant of /a.
+        const requests: Array<{ url: string; mainContent: boolean; heading: string }> = [
+          { url: target.url + '/a', mainContent: true, heading: 'Page /a\n' },
+          { url: target.url + '/a\nmain', mainContent: false, heading: 'Page /amain\n' },
+          { url: target.url + '/a', mainContent: false, heading: 'Page /a\n' },
+        ];
+        for (const order of [requests, [...requests].reverse()]) {
+          urlCache.clear();
+          for (const { url, mainContent, heading } of [...order, ...order]) {
+            const text = await fetchAndConvertToMarkdown(createMockServer() as any, url, 10000, { mainContent });
+            assert.ok(text.includes(heading), `${provider} ${JSON.stringify(url)} ${mainContent}: ${text.slice(0, 80)}`);
+            assert.equal(text.includes('Menu entry'), !mainContent);
+          }
+          assert.equal(urlCache.getStats().size, 3);
+        }
+      }
+    } finally { env.restore(); urlCache.clear(); await solver.close(); await target.close(); }
+  }, results);
+
+  await testFunction('mainContent keeps where links and images lead, after a redirect and with a base element', async () => {
+    const env = new EnvManager();
+    const prose = '<p>A long enough paragraph, with commas, and words that say something.</p>'.repeat(12);
+    const page = (head: string) => '<html><head>' + head + '</head><body><article>' + prose +
+      '<p><a href="next">next</a> <a href="/root?a=1&amp;b=2#c">root</a> <a href="#part">part</a> ' +
+      '<a href="https://other.example/z">other</a> <img src="img/a.png" alt="image"></p>' + prose + '</article></body></html>';
+    const heads: Record<string, string> = {
+      '/docs/page': '', '/docs/absolute': '<base href="https://base.example/dir/">', '/docs/relative': '<base href="/assets/">',
+      '/docs/unusable': '<base href="data:text/plain,x">',
+    };
+    const target = await startHttpServer((req, res) => {
+      if (req.url === '/old') { res.writeHead(302, { location: '/docs/page' }); res.end(); return; }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(req.method === 'HEAD' ? undefined : page(heads[req.url!]));
+    });
+    const solver = await startHttpServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', solution: { url: target.url + '/docs/page', status: 200, cookies: [], userAgent: 'solver', response: page('') } }));
+    });
+    const read = (path: string) => fetchAndConvertToMarkdown(createMockServer() as any, target.url + path, 10000, { mainContent: true });
+    const check = (text: string, directory: string, root: string, part: string) => {
+      for (const link of [`[next](${directory}next)`, `[root](${root}/root?a=1&b=2#c)`, `[part](${part})`,
+        '[other](https://other.example/z)', `![image](${directory}img/a.png)`]) assert.ok(text.includes(link), `${link} not in ${text}`);
+    };
+    try {
+      env.set('NO_PROXY', '127.0.0.1');
+      urlCache.clear();
+      for (const path of ['/docs/page', '/docs/unusable', '/old']) check(await read(path), target.url + '/docs/', target.url, '#part');
+      check(await read('/docs/absolute'), 'https://base.example/dir/', 'https://base.example', 'https://base.example/dir/#part');
+      check(await read('/docs/relative'), target.url + '/assets/', target.url, target.url + '/assets/#part');
+      env.set('FLARESOLVERR_URL', solver.url);
+      check(await read('/old'), target.url + '/docs/', target.url, '#part');
+    } finally { env.restore(); urlCache.clear(); await solver.close(); await target.close(); }
   }, results);
 
   // ── readHeadings ──────────────────────────────────────────────────────────

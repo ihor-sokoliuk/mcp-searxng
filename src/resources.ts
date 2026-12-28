@@ -158,6 +158,7 @@ Reads and converts web page content to Markdown format.
 - \`section\` (optional): Extract content under a heading; an exact heading wins over a partial match
 - \`paragraphRange\` (optional): Return a paragraph range such as "1-5" or "10-"
 - \`readHeadings\` (optional): Return only headings
+- \`mainContent\` (optional): Leave out menus, sidebars and footers of an HTML page
 - \`response_format\` (optional): Markdown by default, or \`json\` for selection lengths and a continuation hint
 
 ### 5. reverse_image_search

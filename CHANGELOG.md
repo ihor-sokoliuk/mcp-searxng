@@ -5,6 +5,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Search and URL reading
+
+- Set `mainContent: true` on `web_url_read` to leave out the menus, sidebars and footers of an HTML page. Off by default, so existing calls do not change. Main content and whole pages are cached separately. In main content, links and images are absolute, resolved against the final URL and any `<base>` element.
+
 ## [2.15.0] - 2026-12-22
 
 ### Runtime security notice
