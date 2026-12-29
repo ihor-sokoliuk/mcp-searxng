@@ -52,7 +52,7 @@
         "@mixmark-io/domino": "2.3.0",
         "@modelcontextprotocol/core": "2.5.0",
         "@modelcontextprotocol/node": "2.1.2",
-        "@modelcontextprotocol/server": "2.5.0",
+        "@modelcontextprotocol/server": "2.6.0",
         "@types/cors": "^2.8.19",
         "@types/express": "^5.0.6",
         "cors": "^2.8.6",
