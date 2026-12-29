@@ -18,6 +18,7 @@ export async function runTests() {
       { response: "<main>content</main>", headers: { "CONTENT-TYPE": "text/html" } },
       { response: '<html\nlang="en"><body>content</body></html>' },
       { response: '<html><div id="viewerContainer">content</div><iframe id="plugin"></iframe></html>' },
+      { response: '<html><article>PDF.js content: resource://pdf.js/web/viewer.css</article><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></html>' },
     ]) {
       const response = browserSolverContentResponse("flaresolverr", solution(extra), 1000);
       assert.ok((await response?.text())?.includes("content"));

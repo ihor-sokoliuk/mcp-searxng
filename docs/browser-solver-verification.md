@@ -1,5 +1,21 @@
 # Browser solver verification
 
+## Firefox PDF viewer — 2026-12-29
+
+The reader treats Firefox's built-in PDF.js stylesheet together with its
+viewer container as a browser wrapper. It retries the document through the
+existing guarded request. If that request is denied, the reader reports an
+error instead of returning or caching viewer controls.
+
+An isolated Byparr 3.0.4 container (digest below) served as the provider for
+a local two-page fixture. The origin returned 403 to HEAD and 200 to GET.
+Byparr returned identical PDF bytes in 4.47 seconds. Within a 12,000-byte
+extraction limit the reader returned all 53 bytes of text, including the
+title “Indoor document test” and “Abstract: Representative fixture”.
+Separately, the provider's bundled Firefox viewer HTML selected replay.
+Local end-to-end tests cover replay to PDF bytes and unit tests cover denial.
+The external protected document was not retested.
+
 For the newer 2026-10-04 run, including an observed Byparr PDF-viewer limitation,
 see [configuration verification](search-configuration-verification.md). The
 [deployment recipe](browser-solver-deployment.md) contains the current tested
