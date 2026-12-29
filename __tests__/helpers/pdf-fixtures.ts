@@ -1,5 +1,8 @@
-export const firefoxPdfViewerHtml = '<html><head><link rel="stylesheet" href="resource://pdf.js/web/viewer.css"></head>'
-  + '<body><div id="toolbarViewer">Print</div><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></body></html>';
+import { readFileSync } from "node:fs";
+
+export function readFirefoxPdfViewer(): string {
+  return readFileSync(new URL("../fixtures/firefox-pdf-viewer.html", import.meta.url), "utf8");
+}
 
 function escapePdfText(text: string): string {
   return text.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
