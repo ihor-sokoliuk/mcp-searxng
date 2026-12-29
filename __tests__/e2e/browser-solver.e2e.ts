@@ -17,7 +17,7 @@ import {
   spawnWithMessagesAsync,
 } from './helpers/spawn-server.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
-import { createTextPdf, firefoxPdfViewerHtml } from '../helpers/pdf-fixtures.js';
+import { createTextPdf, readFirefoxPdfViewer } from '../helpers/pdf-fixtures.js';
 
 const results = createTestResults();
 const PROTECTED_PDF_URL = 'https://eprint.iacr.org/2025/858.pdf';
@@ -209,7 +209,7 @@ async function runTests() {
             status: 200,
             cookies: [],
             userAgent: 'byparr-e2e-agent',
-            response: firefoxPdfViewerHtml,
+            response: readFirefoxPdfViewer(),
             contentType: 'text/html',
           },
         }));
