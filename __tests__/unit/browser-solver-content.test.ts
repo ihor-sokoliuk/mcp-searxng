@@ -11,6 +11,7 @@ export async function runTests() {
   const solution = (extra: Partial<BrowserSolverSolution>): BrowserSolverSolution => ({
     url: "https://example.com/page", status: 200, cookies: [], userAgent: "browser", ...extra,
   });
+  const articleHtml = '<html><article>PDF.js content: resource://pdf.js/web/viewer.css</article><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></html>';
   await testFunction("solver HTML detects fields without trusting provider versions", async () => {
     for (const extra of [
       { response: "<html><body>content</body></html>" },
@@ -18,7 +19,7 @@ export async function runTests() {
       { response: "<main>content</main>", headers: { "CONTENT-TYPE": "text/html" } },
       { response: '<html\nlang="en"><body>content</body></html>' },
       { response: '<html><div id="viewerContainer">content</div><iframe id="plugin"></iframe></html>' },
-      { response: '<html><article>PDF.js content: resource://pdf.js/web/viewer.css</article><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></html>' },
+      { response: articleHtml },
     ]) {
       const response = browserSolverContentResponse("flaresolverr", solution(extra), 1000);
       assert.ok((await response?.text())?.includes("content"));
