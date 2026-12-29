@@ -29,7 +29,7 @@ import { urlCache } from '../../src/cache.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
 import { createMockServer, createMockServerWithTracking } from '../helpers/mock-server.js';
 import { EnvManager } from '../helpers/env-utils.js';
-import { createTextPdf, firefoxPdfViewer } from '../helpers/pdf-fixtures.js';
+import { createTextPdf, firefoxPdfViewerHtml } from '../helpers/pdf-fixtures.js';
 
 const results = createTestResults();
 const envManager = new EnvManager();
@@ -353,7 +353,7 @@ async function runTests() {
       req.resume();
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ status: 'ok', solution: {
-        url: target.url, status: 200, cookies: [], userAgent: 'browser', response: firefoxPdfViewer,
+        url: target.url, status: 200, cookies: [], userAgent: 'browser', response: firefoxPdfViewerHtml,
       } }));
     });
     try {

@@ -1,4 +1,4 @@
-export const firefoxPdfViewer = '<html><head><link rel="stylesheet" href="resource://pdf.js/web/viewer.css"></head>'
+export const firefoxPdfViewerHtml = '<html><head><link rel="stylesheet" href="resource://pdf.js/web/viewer.css"></head>'
   + '<body><div id="toolbarViewer">Print</div><div id="viewerContainer"><div id="viewer" class="pdfViewer"></div></div></body></html>';
 
 function escapePdfText(text: string): string {
