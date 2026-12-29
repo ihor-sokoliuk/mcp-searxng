@@ -19,7 +19,7 @@ export async function runTests() {
       { response: "<main>content</main>", headers: { "CONTENT-TYPE": "text/html" } },
       { response: '<html\nlang="en"><body>content</body></html>' },
       { response: '<html><div id="viewerContainer">content</div><iframe id="plugin"></iframe></html>' },
-      { response: readFileSync(new URL("../fixtures/pdfjs-article.html", import.meta.url), "utf8") },
+      { response: readFileSync("__tests__/fixtures/pdfjs-article.html", "utf8") },
     ]) {
       const response = browserSolverContentResponse("flaresolverr", solution(extra), 1000);
       assert.ok((await response?.text())?.includes("content"));

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 export function readFirefoxPdfViewer(): string {
-  return readFileSync(new URL("../fixtures/firefox-pdf-viewer.html", import.meta.url), "utf8");
+  return readFileSync("__tests__/fixtures/firefox-pdf-viewer.html", "utf8");
 }
 
 function escapePdfText(text: string): string {
