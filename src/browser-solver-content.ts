@@ -50,6 +50,8 @@ function isBrowserDocumentWrapper(html: string): boolean {
 
 function isPdfDocument(document: ReturnType<typeof parse>): boolean {
   return document.querySelector("pdf-viewer") !== null
+    || (document.querySelector('head link[href="resource://pdf.js/web/viewer.css"]') !== null
+      && document.querySelector("#viewerContainer > #viewer.pdfViewer") !== null)
     || document.querySelectorAll("link").some(element =>
       element.getAttribute("href")?.startsWith("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/"))
     || document.querySelectorAll("embed,object,iframe").some(element => {

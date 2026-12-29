@@ -17,7 +17,7 @@ import {
   spawnWithMessagesAsync,
 } from './helpers/spawn-server.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
-import { createTextPdf } from '../helpers/pdf-fixtures.js';
+import { createTextPdf, firefoxPdfViewer } from '../helpers/pdf-fixtures.js';
 
 const results = createTestResults();
 const PROTECTED_PDF_URL = 'https://eprint.iacr.org/2025/858.pdf';
@@ -181,16 +181,16 @@ async function runTests() {
     }
   }, results);
 
-  await testFunction('built MCP server uses Byparr seconds and replays its session', async () => {
+  await testFunction('built MCP server uses Byparr seconds and replays Firefox PDF viewer responses', async () => {
     let replayUserAgent = '';
     const target = await startServer((req, res) => {
       if (req.method === 'GET') {
         replayUserAgent = req.headers['user-agent'] ?? '';
       }
       res.writeHead(req.method === 'HEAD' ? 403 : 200, {
-        'content-type': 'text/html',
+        'content-type': 'application/pdf',
       });
-      res.end(req.method === 'HEAD' ? '' : '<main>Byparr E2E</main>');
+      res.end(req.method === 'HEAD' ? '' : Buffer.from(createTextPdf(['Byparr E2E'])));
     });
     const solver = await startServer((req, res) => {
       let body = '';
@@ -209,6 +209,8 @@ async function runTests() {
             status: 200,
             cookies: [],
             userAgent: 'byparr-e2e-agent',
+            response: firefoxPdfViewer,
+            contentType: 'text/html',
           },
         }));
       });

@@ -29,7 +29,7 @@ import { urlCache } from '../../src/cache.js';
 import { testFunction, createTestResults, printTestSummary } from '../helpers/test-utils.js';
 import { createMockServer, createMockServerWithTracking } from '../helpers/mock-server.js';
 import { EnvManager } from '../helpers/env-utils.js';
-import { createTextPdf } from '../helpers/pdf-fixtures.js';
+import { createTextPdf, firefoxPdfViewer } from '../helpers/pdf-fixtures.js';
 
 const results = createTestResults();
 const envManager = new EnvManager();
@@ -343,6 +343,26 @@ async function runTests() {
       controller.abort(); await cancelled;
     } finally {
       controller.abort(); envManager.restore(); urlCache.clear(); await solver.close(); await target.close();
+    }
+  }, results);
+
+  await testFunction('denied Firefox PDF replay never caches the viewer controls', async () => {
+    urlCache.clear();
+    const target = await startHttpServer((_req, res) => { res.writeHead(403); res.end(); });
+    const solver = await startHttpServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', solution: {
+        url: target.url, status: 200, cookies: [], userAgent: 'browser', response: firefoxPdfViewer,
+      } }));
+    });
+    try {
+      envManager.delete('FLARESOLVERR_URL');
+      envManager.set('BYPARR_URL', solver.url);
+      await assert.rejects(fetchAndConvertToMarkdown(createMockServer() as any, target.url), /403/);
+      assert.equal(urlCache.getStats().size, 0);
+    } finally {
+      envManager.restore(); urlCache.clear(); await solver.close(); await target.close();
     }
   }, results);
 
