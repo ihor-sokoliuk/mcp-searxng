@@ -5,6 +5,20 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.15.1] - 2026-12-29
+
+### Docker and URL reader fixes
+
+- The Docker image now uses Node.js 26.15.1 in both stages. Upgrade from the 2.15.0 image to pick up the Node.js JSON parsing fix. The npm package still supports Node.js 22 and later. Thanks to @kevinpark1217 for [#408](https://github.com/ihor-sokoliuk/mcp-searxng/pull/408).
+- Reading headings on pages with long runs of backticks no longer stalls the server. Thanks to @animebubule for [#419](https://github.com/ihor-sokoliuk/mcp-searxng/pull/419).
+- When several headings match `section`, an exact match on the visible heading wins over an earlier partial match. Thanks to @kolinabir for [#425](https://github.com/ihor-sokoliuk/mcp-searxng/pull/425).
+- Code samples keep their line breaks when a syntax highlighter wraps each line in a separate block. Thanks to @abhiishek-sharma for [#426](https://github.com/ihor-sokoliuk/mcp-searxng/pull/426).
+- When a browser solver returns Firefox’s built-in PDF viewer, the reader retries the document through the existing guarded request. If access is denied, it returns an error and leaves the viewer controls out of the cache. [#429](https://github.com/ihor-sokoliuk/mcp-searxng/pull/429)
+
+### Dependencies and builds
+
+- Updated the locked Hono version to 4.13.28, node-html-parser to 9.0.25, TypeScript ESLint to 8.79.0 and both security lint plugins to 6.7.0. [#430](https://github.com/ihor-sokoliuk/mcp-searxng/pull/430)
+
 ## [2.15.0] - 2026-12-22
 
 ### Runtime security notice
