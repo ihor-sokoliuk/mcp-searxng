@@ -37,14 +37,18 @@ async function runDependencyContractTests(): Promise<void> {
 
   await testFunction('accepts an exact v2 runtime dependency tree', () => {
     assert.deepEqual(assertSafeDependencyTree(safeTree, installedPackage), [
-      { name: '@modelcontextprotocol/core', version: '2.5.0' },
-      { name: '@modelcontextprotocol/node', version: '2.1.2' },
-      { name: '@modelcontextprotocol/server', version: '2.5.0' },
+      { name: '@modelcontextprotocol/core', version: '2.6.0' },
+      { name: '@modelcontextprotocol/node', version: '2.1.3' },
+      { name: '@modelcontextprotocol/server', version: '2.6.0' },
       { name: 'zod', version: '4.5.4' },
     ]);
   }, results);
 
   await testFunction('rejects every mismatched, prerelease, missing, or malformed v2 runtime tree', () => {
+    assert.throws(
+      () => assertSafeDependencyTree(treeWithNodeServer({ version: '2.5.0' }), installedPackage),
+      /unsafe_dependency_tree:.*server version 2\.5\.0 must be 2\.6\.0/,
+    );
     assert.throws(
       () => assertSafeDependencyTree(treeWithNodeServer({ version: '1.19.17' }), installedPackage),
       /unsafe_dependency_tree:.*1\.19\.17/,
@@ -69,11 +73,11 @@ async function runDependencyContractTests(): Promise<void> {
 
   await testFunction('rejects invalid, extraneous, npm-problem, and mixed-version trees', () => {
     assert.throws(
-      () => assertSafeDependencyTree(treeWithNodeServer({ version: '2.5.0', invalid: true }), installedPackage),
+      () => assertSafeDependencyTree(treeWithNodeServer({ version: '2.6.0', invalid: true }), installedPackage),
       /unsafe_dependency_tree:.*invalid/,
     );
     assert.throws(
-      () => assertSafeDependencyTree(treeWithNodeServer({ version: '2.5.0', extraneous: true }), installedPackage),
+      () => assertSafeDependencyTree(treeWithNodeServer({ version: '2.6.0', extraneous: true }), installedPackage),
       /unsafe_dependency_tree:.*extraneous/,
     );
     assert.throws(
@@ -107,9 +111,9 @@ async function runDependencyContractTests(): Promise<void> {
       () => assertSafeDependencyTree(safeTree, {
         ...installedPackage,
         dependencies: {
-          '@modelcontextprotocol/core': '2.5.0',
-          '@modelcontextprotocol/node': '2.1.2',
-          '@modelcontextprotocol/server': '2.5.0',
+          '@modelcontextprotocol/core': '2.6.0',
+          '@modelcontextprotocol/node': '2.1.3',
+          '@modelcontextprotocol/server': '2.6.0',
         },
       }),
       /unsafe_dependency_tree:.*packed manifest zod.*exact stable/iu,
@@ -139,7 +143,7 @@ async function runDependencyContractTests(): Promise<void> {
     assert.throws(
       () => assertSafeDependencyTree(treeWithMcpMetadata(
         '@modelcontextprotocol/server',
-        { _dependencies: { '@modelcontextprotocol/core': '2.5.0' } },
+        { _dependencies: { '@modelcontextprotocol/core': '2.6.0' } },
       ), installedPackage),
       /unsafe_dependency_tree:.*server.*required zod range.*missing/iu,
     );
@@ -375,7 +379,7 @@ async function runWorkflowContractTests(): Promise<void> {
           name: 'mcp-searxng',
           exports: {},
           dependencies: {
-            '@modelcontextprotocol/server': '2.5.0',
+            '@modelcontextprotocol/server': '2.6.0',
           },
         },
       ),
@@ -513,7 +517,7 @@ async function runOrchestrationTests(): Promise<void> {
             name: 'mcp-searxng',
             exports: {},
             dependencies: {
-              '@modelcontextprotocol/server': '2.5.0',
+              '@modelcontextprotocol/server': '2.6.0',
               zod: '4.5.4',
             },
           }),
@@ -563,9 +567,9 @@ async function runOrchestrationTests(): Promise<void> {
     }
 
     assert.deepEqual(outcome.adapterVersions, [
-      { name: '@modelcontextprotocol/core', version: '2.5.0' },
-      { name: '@modelcontextprotocol/node', version: '2.1.2' },
-      { name: '@modelcontextprotocol/server', version: '2.5.0' },
+      { name: '@modelcontextprotocol/core', version: '2.6.0' },
+      { name: '@modelcontextprotocol/node', version: '2.1.3' },
+      { name: '@modelcontextprotocol/server', version: '2.6.0' },
       { name: 'zod', version: '4.5.4' },
     ]);
     assert.equal(outcome.auditTotal, 0);
@@ -631,7 +635,7 @@ async function runOrchestrationTests(): Promise<void> {
             name: 'mcp-searxng',
             exports: {},
             dependencies: {
-              '@modelcontextprotocol/server': '2.5.0',
+              '@modelcontextprotocol/server': '2.6.0',
               zod: '4.5.4',
             },
           }),
