@@ -5,6 +5,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+## [2.16.0] - 2026-12-30
+
+### MCP SDK update
+
+- Updated the MCP server and core packages to 2.6.0 and the Node adapter to 2.1.3. The development client also uses 2.6.0. [#432](https://github.com/ihor-sokoliuk/mcp-searxng/pull/432)
+- The package checks now reject a stale 2.5.0 server when testing the published dependency tree.
+
+Node.js 22 and later remain supported. Existing stdio and HTTP configurations require no changes.
+
 ## [2.15.1] - 2026-12-29
 
 ### Docker and URL reader fixes
