@@ -1680,6 +1680,82 @@ async function runTests() {
     }
   }, results);
 
+  await testFunction('A charset declared in an HTML meta tag is used when the header names none', async () => {
+    const mockServer = createMockServer();
+    const hebrew = { bytes: [0xf9, 0xec, 0xe5, 0xed], expected: 'שלום' };
+    const japanese = { bytes: [0x93, 0xfa, 0x96, 0x7b], expected: '日本' };
+    const utf8 = { bytes: [...Buffer.from('café', 'utf-8')], expected: 'café' };
+    const html = 'text/html';
+    const cases: Array<{ name: string; type?: string; head: string; bytes: number[]; expected: string }> = [
+      { name: 'http-equiv', type: html, head: '<meta http-equiv="Content-Type" content="text/html; charset=windows-1255">', ...hebrew },
+      { name: 'http-equiv without a semicolon', type: html, head: '<meta http-equiv="Content-Type" content="text/html charset = windows-1255">', ...hebrew },
+      { name: 'http-equiv with a quoted charset', type: html, head: `<meta http-equiv="Content-Type" content="text/html; charset='windows-1255'">`, ...hebrew },
+      { name: 'quoted charset', type: html, head: '<meta charset="Shift_JIS">', ...japanese },
+      { name: 'single-quoted charset', type: html, head: "<META CHARSET = 'shift_jis' />", ...japanese },
+      { name: 'unquoted charset', type: html, head: '<meta charset=shift_jis>', ...japanese },
+      { name: 'missing Content-Type', head: '<meta charset=windows-1255>', ...hebrew },
+      { name: 'unknown header charset', type: 'text/html; charset=x-none', head: '<meta charset=windows-1255>', ...hebrew },
+      { name: 'unknown label before a known one', type: html, head: '<meta charset=x-none><meta charset=windows-1255>', ...hebrew },
+      { name: 'header wins over meta', type: 'text/html; charset=windows-1255', head: '<meta charset=shift_jis>', ...hebrew },
+      { name: 'unknown label', type: html, head: '<meta charset=x-none>', ...utf8 },
+      { name: 'declared utf-16', type: html, head: '<meta charset=utf-16>', ...utf8 },
+      { name: 'HTML comment', type: html, head: '<!-- <meta charset=windows-1255> -->', ...utf8 },
+      { name: 'comment longer than the scanned prefix', type: html, head: '<!-- <meta charset=windows-1255>'.padEnd(1060) + '-->', ...utf8 },
+      { name: 'script text', type: html, head: '<script>"<meta charset=windows-1255>"</script>', ...utf8 },
+      { name: 'another attribute', type: html, head: '<meta name="description" content="text/html; charset=windows-1255">', ...utf8 },
+      { name: 'markup inside an attribute', type: html, head: '<meta name="description" content="<meta charset=windows-1255>">', ...utf8 },
+      { name: 'http-equiv without a charset', type: html, head: '<meta http-equiv="Content-Type" content="text/html">', ...utf8 },
+    ];
+
+    for (const { name, type, head, bytes, expected } of cases) {
+      urlCache.clear();
+      const body = Buffer.concat([
+        Buffer.from('<html><head>'),
+        Buffer.from(head),
+        Buffer.from('</head><body><h1>'),
+        Buffer.from(bytes),
+        Buffer.from('</h1></body></html>'),
+      ]);
+      // startTestServer would add a charset when the Content-Type is missing.
+      const { url, close } = await startHttpServer((_req, res) => {
+        res.writeHead(200, type ? { 'content-type': type } : {});
+        res.end(body);
+      });
+      try {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+        assert.equal(result, `# ${expected}`, name);
+      } finally {
+        await close();
+      }
+    }
+    urlCache.clear();
+  }, results);
+
+  await testFunction('A meta charset does not affect a UTF-8 byte order mark or non-HTML content', async () => {
+    const mockServer = createMockServer();
+    const cases = [
+      { type: 'text/html', body: '\ufeff<meta charset=windows-1251><p>café</p>' },
+      { type: 'text/plain', body: '<meta charset=windows-1251> café' },
+      { type: 'application/json', body: JSON.stringify({ text: '<meta charset=windows-1251> café' }) },
+      { type: 'application/xhtml+xml', body: '<html><head><meta charset=windows-1251></meta></head><body><p>café</p></body></html>' },
+    ];
+
+    for (const { type, body } of cases) {
+      urlCache.clear();
+      const { url, close } = await startTestServer({
+        headers: { 'content-type': type },
+        body: Buffer.from(body, 'utf-8'),
+      });
+      try {
+        const result = await fetchAndConvertToMarkdown(mockServer as any, url);
+        assert.ok(result.includes('café'), `${type}: ${result}`);
+      } finally {
+        await close();
+      }
+    }
+    urlCache.clear();
+  }, results);
+
   // ── HTML → Markdown conversion ────────────────────────────────────────────
 
   await testFunction('Successful HTML to Markdown conversion', async () => {

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { MIMEType } from "node:util";
+import { createDocument } from "@mixmark-io/domino";
 import { assertSafeOutput } from "./credential-output.js";
 import { htmlToMarkdown } from "./html-to-markdown.js";
 import { fetch as undiciFetch, type Dispatcher } from "undici";
@@ -51,6 +52,7 @@ const MAX_REDIRECTS = 5;
 export const DEFAULT_MAX_CONTENT_LENGTH_BYTES = 5 * 1024 * 1024;
 const HEAD_TIMEOUT_CAP_MS = 3000;
 const BINARY_SNIFF_PREFIX_BYTES = 1024;
+const META_CHARSET_PREFIX_BYTES = 1024;
 
 type ContentTypeClassification =
   | { kind: "html"; mediaType: string; language: "html" }
@@ -631,31 +633,74 @@ function getDeclaredCharset(contentType: string | null): string | null {
   }
 }
 
+/** Return a decoder for the label, or null when this Node.js build does not support it. */
+function createDecoderForLabel(label: string): TextDecoder | null {
+  try {
+    return new TextDecoder(label);
+  } catch {
+    return null;
+  }
+}
+
+/** Return the charset label of a meta element, from its charset attribute or its http-equiv content. */
+function getMetaCharset(meta: Element): string | null {
+  const charset = meta.getAttribute("charset");
+  if (charset !== null) {
+    return charset;
+  }
+  if (meta.getAttribute("http-equiv")?.toLowerCase() !== "content-type") {
+    return null;
+  }
+  // Not MIMEType: HTML also accepts values such as "text/html charset=windows-1251".
+  const match = /charset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s;"'][^\s;]*))/i.exec(meta.getAttribute("content") ?? "");
+  return match?.slice(1).find(Boolean) ?? null;
+}
+
+/**
+ * Return a decoder for the charset that an HTML document declares in a meta
+ * tag within its first 1024 bytes, where the HTML standard requires it.
+ * Parsing that prefix skips comments, scripts and attribute values. A tag that
+ * is readable as ASCII cannot be UTF-16, so the standard reads that as UTF-8.
+ */
+function createMetaDecoder(bytes: Uint8Array): TextDecoder | null {
+  const prefix = Buffer.from(bytes.subarray(0, META_CHARSET_PREFIX_BYTES)).toString("latin1");
+  for (const meta of Array.from(createDocument(prefix).getElementsByTagName("meta"))) {
+    const label = getMetaCharset(meta);
+    const decoder = label === null ? null : createDecoderForLabel(label);
+    if (decoder) {
+      return decoder.encoding.startsWith("utf-16") ? new TextDecoder("utf-8") : decoder;
+    }
+  }
+  return null;
+}
+
 /**
  * Decode with the charset declared in Content-Type (e.g. windows-1251 or
- * Shift_JIS pages), falling back to UTF-8 when none is declared or the label
- * is not supported by this Node.js build. A UTF-8 byte order mark takes
- * precedence over the declared charset, as in the WHATWG Encoding standard.
+ * Shift_JIS pages), then with the one an HTML document declares in a meta tag,
+ * falling back to UTF-8 when none is declared or the label is not supported by
+ * this Node.js build. A UTF-8 byte order mark takes precedence over the
+ * declared charset, as in the WHATWG Encoding standard.
  * JSON is always UTF-8: it has no charset parameter, and one that is sent
- * anyway has no effect (RFC 8259 §8.1, §11).
+ * anyway has no effect (RFC 8259 §8.1, §11). XHTML is XML, where a meta tag
+ * does not set the encoding.
  */
 function createBodyDecoder(contentType: string | null, bytes: Uint8Array): TextDecoder {
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return new TextDecoder("utf-8");
   }
-  if (classifyContentType(contentType).kind === "json") {
+  const { kind, mediaType } = classifyContentType(contentType);
+  if (kind === "json") {
     return new TextDecoder("utf-8");
   }
 
   const charset = getDeclaredCharset(contentType);
-  if (charset) {
-    try {
-      return new TextDecoder(charset);
-    } catch {
-      // Unknown or unsupported label: UTF-8 is the most useful default.
-    }
+  const declared = charset ? createDecoderForLabel(charset) : null;
+  if (declared) {
+    return declared;
   }
-  return new TextDecoder("utf-8");
+  // Generic and missing types are converted as HTML too.
+  const isHtml = mediaType === "text/html" || kind === "generic";
+  return (isHtml ? createMetaDecoder(bytes) : null) ?? new TextDecoder("utf-8");
 }
 
 async function readResponseBodyWithLimit(
