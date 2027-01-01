@@ -3335,6 +3335,37 @@ npm run build</code></pre>
     }
   }, results);
 
+  await testFunction('Headings - blocks and line breaks inside a heading stay on its line', async () => {
+    const mockServer = createMockServer();
+    urlCache.clear();
+
+    // The first h2 has the markup of documentation sites built with ReadMe.
+    const testHtml = `
+      <html><body>
+        <h1>A language empowering everyone<br>to build reliable software</h1>
+        <h2><div class="heading-anchor" id="setup"></div><div class="heading-text">Setup</div></h2>
+        <p>Setup steps here.</p>
+        <h3><a href="/more"><p>Read more</p></a></h3>
+        <h4><div></div></h4>
+        <h2><p>Usage</p></h2><p>Usage details here.</p>
+      </body></html>
+    `;
+    const { url, close } = await startTestServer({ body: testHtml });
+    try {
+      const headings = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { readHeadings: true });
+      assert.equal(headings, [
+        '# A language empowering everyone to build reliable software',
+        '## Setup',
+        '### [ Read more ](/more)',
+        '## Usage',
+      ].join('\n'));
+      const section = await fetchAndConvertToMarkdown(mockServer as any, url, 10000, { section: 'Setup' });
+      assert.equal(section.trim(), '## Setup\n\nSetup steps here.\n\n### [ Read more ](/more)');
+    } finally {
+      await close();
+    }
+  }, results);
+
   // ── paragraph range ───────────────────────────────────────────────────────
 
   await testFunction('Paragraph range - single paragraph', async () => {

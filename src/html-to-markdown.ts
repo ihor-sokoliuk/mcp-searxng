@@ -23,6 +23,15 @@ converter.addRule("strike", {
   replacement: content => `~~${content}~~`,
 });
 
+// A Markdown heading is a single line, so join the lines made by blocks or breaks inside it.
+converter.addRule("heading", {
+  filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
+  replacement(content, node) {
+    const text = content.split("\n").map(line => line.trim()).filter(Boolean).join(" ");
+    return text ? `\n\n${"#".repeat(Number(node.nodeName.charAt(1)))} ${text}\n\n` : "";
+  },
+});
+
 function countCells(row: Element): number {
   return Array.from(row.children).filter(child => child.nodeName === "TD" || child.nodeName === "TH").length;
 }
