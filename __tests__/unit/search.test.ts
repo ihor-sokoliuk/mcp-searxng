@@ -2482,6 +2482,21 @@ async function runTests() {
     envManager.restore();
   }, results);
 
+  await testFunction('text output includes the typed answers of current SearXNG versions', async () => {
+    const result = await searchWithMetadata('typed answers', {
+      answers: [
+        { url: null, engine: 'plugin: calculator', parsed_url: null, template: 'answer/legacy.html', answer: '6 * 7 = 42' },
+        { template: 'answer/translations.html', translations: [{ text: 'Haus' }, { text: 'Heim' }] },
+        { template: 'answer/weather.html', current: { summary: 'Berlin: 12 °C, Cloudy' }, forecasts: [] },
+      ],
+    });
+
+    assert.ok(
+      result.startsWith('Direct answer: 6 * 7 = 42\nDirect answer: Haus, Heim\nDirect answer: Berlin: 12 °C, Cloudy\n\n---'),
+      result,
+    );
+  }, results);
+
   await testFunction('text output prepends corrections and suggestions only when present', async () => {
     envManager.set('SEARXNG_URL', 'https://test-searx.example.com');
 
@@ -2544,7 +2559,7 @@ async function runTests() {
 
   await testFunction('non-string answers, corrections and suggestions are dropped, not rendered as objects', async () => {
     const result = await searchWithMetadata('non-string metadata', {
-      answers: [{ answer: '42' }, null, '  ', 'The answer is 42'],
+      answers: [{ answer: { nested: '42' } }, null, '  ', 'The answer is 42'],
       corrections: [{ correction: 'ada' }, 'ada lovelace'],
       suggestions: [null, 'ada lovelace biography'],
     });

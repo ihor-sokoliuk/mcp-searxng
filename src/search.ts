@@ -544,6 +544,29 @@ function formatMetadataSection(values: unknown, render: (lines: string[]) => str
   return lines.length === 0 ? "" : render(lines);
 }
 
+/**
+ * Return the readable text of one answer.
+ *
+ * Older SearXNG versions send answers as strings. Current ones send typed
+ * objects: `answer` holds the text of a plain answer, `translations` the items
+ * of a dictionary answer and `current.summary` the line of a weather answer.
+ */
+function answerText(value: unknown): unknown {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+
+  const { answer, translations, current } = value as {
+    answer?: unknown;
+    translations?: unknown;
+    current?: { summary?: unknown } | null;
+  };
+  if (Array.isArray(translations)) {
+    return asMetadataLines(translations.map((item) => item?.text)).join(", ");
+  }
+  return answer ?? current?.summary;
+}
+
 function formatInfoboxUrl(entry: unknown): string[] {
   if (entry === null || typeof entry !== "object") {
     return [];
@@ -592,7 +615,7 @@ function formatInfoboxes(infoboxes: SearXNGWeb["infoboxes"]): string {
 
 function formatSearchMetadata(data: SearXNGWeb): string {
   return [
-    formatMetadataSection(data.answers, (lines) =>
+    formatMetadataSection(Array.isArray(data.answers) ? data.answers.map(answerText) : [], (lines) =>
       lines.map((answer) => `Direct answer: ${answer}`).join("\n")),
     formatMetadataSection(data.corrections, (lines) =>
       lines.map((correction) => `Spelling correction: did you mean "${correction}"?`).join("\n")),
