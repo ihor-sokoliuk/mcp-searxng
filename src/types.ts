@@ -29,7 +29,7 @@ export interface SearXNGWeb {
   sourceFormat?: "json" | "html";
   suggestions?: string[];
   corrections?: string[];
-  answers?: string[];
+  answers?: Array<string | Record<string, unknown>>;
   infoboxes?: SearXNGWebInfobox[];
   unresponsive_engines?: Array<[string, string]>;
 }
